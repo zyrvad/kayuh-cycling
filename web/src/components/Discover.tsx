@@ -88,49 +88,52 @@ export function Discover({ map }: { map: MapView | null }) {
             <Avatar name={me.value?.displayName || me.value?.email || "Me"} url={me.value?.avatar} />
           </button>
         </div>
+        <div class="cond-zone" ref={condRef}>
         <div class="chips-row">
         <div class="chips">
           <button class="chip active" onClick={openSearch}>A to B</button>
           <button class="chip" onClick={() => start("loop")}>Loop</button>
           <button class="chip" onClick={() => start("freeform")}>Freeform</button>
         </div>
-          <div class="cond-wrap" ref={condRef}>
+          <div class="cond-wrap">
             <button class={`cond-pill${warn ? " warn" : ""}`} aria-expanded={condOpen} aria-label="Weather and sunset" onClick={() => setCondOpen(!condOpen)}>
               {c?.forecast?.rainLikely ? <CloudRain /> : <Cloud />}
               {c?.tempC && <span>{Math.round(c.tempC.value)}°</span>}
-              <span><span class="cond-long">Sunset </span>{timeOfDay(sun)}</span>
+              <span class="cond-time"><span class="cond-long">Sunset </span>{timeOfDay(sun)}</span>
             </button>
-            {condOpen && (
-              <div class="cond-pop" role="dialog" aria-label="Conditions">
-                {c?.forecast && <div><strong class={c.forecast.rainLikely ? "warn-text" : ""}>{c.forecast.text}</strong><span class="muted">{c.forecast.area}</span></div>}
-                {c?.tempC && <div><strong>{Math.round(c.tempC.value)}°C</strong><span class="muted">Temperature</span></div>}
-                {c?.heat && <div><strong class={heatHigh ? "warn-text" : ""}>Heat {c.heat.level.toLowerCase()}</strong><span class="muted">WBGT {Math.round(c.heat.wbgt)}</span></div>}
-                <div><strong>Sunset {timeOfDay(sun)}</strong><span class="muted">Today</span></div>
-                {!c && <span class="muted">Conditions unavailable</span>}
-              </div>
-            )}
+          </div>
+        </div>
+        {condOpen && (
+          <div class="cond-pop" role="dialog" aria-label="Conditions">
+            {c?.forecast && <div><strong class={c.forecast.rainLikely ? "warn-text" : ""}>{c.forecast.text}</strong><span class="muted">{c.forecast.area}</span></div>}
+            {c?.tempC && <div><strong>{Math.round(c.tempC.value)}°C</strong><span class="muted">Temperature</span></div>}
+            {c?.heat && <div><strong class={heatHigh ? "warn-text" : ""}>Heat {c.heat.level.toLowerCase()}</strong><span class="muted">WBGT {Math.round(c.heat.wbgt)}</span></div>}
+            <div><strong>{timeOfDay(sun)}</strong><span class="muted">Sunset</span></div>
+            {!c && <span class="muted">Conditions unavailable</span>}
+          </div>
+        )}
+        </div>
+        {/* In the same column as the conditions, so opening them moves the legend down instead of covering it. */}
+        <div class="map-tools">
+          {legend && (
+            <div class="legend" data-tour="map-legend" aria-label="Map legend">
+              {[["Park connector", TIER_COLORS[0]], ["Cycling path", TIER_COLORS[1]], ["Shared path", TIER_COLORS[2]]].map(([l, c]) => (
+                <div key={l}><span class="swatch" style={{ background: c }} />{l}</div>
+              ))}
+              <div><span class="swatch dotted" />Footpath</div>
+              <div><span class="p-badge">P</span>Parking on your route</div>
+            </div>
+          )}
+          <div class="map-buttons">
+            <Compass onClick={() => map?.rotateTo(0)} />
+            <button class="icon-btn raised legend-btn" aria-label="Show or hide the legend" aria-pressed={legend} onClick={() => setLegend(!legend)}><Layers /></button>
+            <button class="icon-btn raised locate" aria-label="Show my location" onClick={async () => {
+              const ll = await locate();
+              if (ll) map?.flyTo(ll, 15);
+            }}><Locate /></button>
           </div>
         </div>
       </div>
-
-      <div class="map-buttons">
-        <Compass onClick={() => map?.rotateTo(0)} />
-        <button class="icon-btn raised" aria-label="Show or hide the legend" aria-pressed={legend} onClick={() => setLegend(!legend)}><Layers /></button>
-        <button class="icon-btn raised locate" aria-label="Show my location" onClick={async () => {
-          const ll = await locate();
-          if (ll) map?.flyTo(ll, 15);
-        }}><Locate /></button>
-      </div>
-
-      {legend && (
-        <div class="legend" data-tour="map-legend" aria-label="Map legend">
-          {[["Park connector", TIER_COLORS[0]], ["Cycling path", TIER_COLORS[1]], ["Shared path", TIER_COLORS[2]]].map(([l, c]) => (
-            <div key={l}><span class="swatch" style={{ background: c }} />{l}</div>
-          ))}
-          <div><span class="swatch dotted" />Footpath</div>
-          <div><span class="p-badge">P</span>Parking on your route</div>
-        </div>
-      )}
 
       <Sheet class="sheet discover-sheet" peek={64} detents={["collapsed", "half", "full"]} initial="half" summary={
         <div class="row between">

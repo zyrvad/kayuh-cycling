@@ -19,8 +19,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
+    /* --app-h: the height every full-screen layer uses (.app, splash, welcome, tour, menus, full sheets).
+       In a browser tab 100% of the fixed viewport is right: it stops above the toolbar.
+       Installed on iOS 26, that viewport is short by the status bar (812 of 874 on an iPhone 17) and anything drawn past
+       it is cut off. Giving <html> itself the full 100vh makes iOS use the whole screen, so both lines are needed. */
+    :root { --app-h: 100%; }
+    @media (display-mode: standalone) { :root { --app-h: 100vh; height: 100vh; } }
     html.splash-on { background: #17804F; }
-    #splash { position: fixed; inset: 0; z-index: 100; background: #17804F; display: flex; flex-direction: column;
+    #splash { position: fixed; inset: 0 0 auto; height: var(--app-h); box-sizing: border-box; z-index: 100; background: #17804F; display: flex; flex-direction: column;
       align-items: center; justify-content: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       transition: opacity 240ms ease; }
     #splash .splash-mark { width: 96px; height: 96px; margin-top: -12vh; display: block; }

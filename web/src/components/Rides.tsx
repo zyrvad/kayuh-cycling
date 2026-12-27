@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { LonLat } from "@kayuh/router";
 import { api, type CrewRide, type CrewSummary, type Ride, type RideComment, type RideDetail } from "../api.ts";
 import type { MapView } from "../map.ts";
+import { appHeight } from "../viewport.ts";
 import { rideTitle } from "../places.ts";
 import { closeRide, me, refreshMe, rideDetail, screen, showToast } from "../state.ts";
 import { analyse, BEST_EFFORTS, BEST_LABEL, decodeTrack, speedColor, SPEED_LEGEND, summary, type Analysis, type BestKey, type RideStats, type Sample } from "../track.ts";
 import { clock, decodePolyline, duration, km, maxOf, minOf, TIER_COLORS, TIER_LABELS } from "../util.ts";
 import { Avatar, Page, Sheet, TabBar, TierBar } from "./common.tsx";
+import { askConfirm } from "./Confirm.tsx";
 import { Back, Close, Share, Trash } from "./Icons.tsx";
 import { Flyover } from "./Flyover.tsx";
 import { ImportRide, AddWatchFile } from "./ImportRide.tsx";
@@ -274,7 +276,7 @@ function RideDetailPage({ id, all, map, onChange }: { id: string; all: Ride[]; m
     return () => { map.setTrack(null); };
   }, [map, line, colour, a]);
   useEffect(() => {
-    if (map && line.length > 1) map.fitCoords(line, { top: 90, bottom: Math.round(window.innerHeight * 0.5), left: 30, right: 30 });
+    if (map && line.length > 1) map.fitCoords(line, { top: 90, bottom: Math.round(appHeight() * 0.5), left: 30, right: 30 });
   }, [map, line]);
   useEffect(() => {
     map?.setMe(cursor !== null && samples ? samples[cursor].ll : null);
@@ -457,7 +459,7 @@ function RideDetailPage({ id, all, map, onChange }: { id: string; all: Ride[]; m
                   }}>Ride it again</button>
                 )}
                 <button class="mini-btn" aria-label="Delete this ride" onClick={async () => {
-                  if (!confirm("Delete this ride? This can't be undone.")) return;
+                  if (!(await askConfirm({ title: "Delete this ride?", text: "This can't be undone.", action: "Delete ride" }))) return;
                   await api.deleteRide(id).catch((e) => showToast(e.message));
                   rideDetail.value = null;
                   onChange();
@@ -529,7 +531,7 @@ function Comments({ rideId, onCount }: { rideId: string; onCount: (n: number) =>
             </div>
             {k.canDelete && (
               <button class="mini-btn" aria-label="Delete comment" onClick={async () => {
-                if (!confirm("Delete this comment?")) return;
+                if (!(await askConfirm({ title: "Delete this comment?", action: "Delete" }))) return;
                 try {
                   await api.deleteComment(k.id);
                   update(list.filter((x) => x.id !== k.id));

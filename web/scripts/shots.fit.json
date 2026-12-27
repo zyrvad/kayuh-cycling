@@ -1,0 +1,422 @@
+[
+ {
+  "name": "home",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "map-half",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-discover]"
+   },
+   {
+    "wait": 4500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "map-collapsed",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-discover]"
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "click": ".sheet-grip"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": ".sheet-grip"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "map-conditions",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-discover]"
+   },
+   {
+    "wait": 3500
+   },
+   {
+    "click": ".cond-pill"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "routes",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-routes]"
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "rides",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-rides]"
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "training",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-rides]"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickText": "Training"
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "training-log",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-rides]"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickText": "Training"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "void document.querySelector('.tlog').scrollIntoView({block:'start'}); void document.querySelector('.page').scrollBy(0,-70)"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "goal-confirm",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-rides]"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickText": "Training"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": ".goal-card"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "clickText": "Delete goal"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "crew",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-crew]"
+   },
+   {
+    "wait": 2500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "friends-confirm",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-crew]"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "void [...document.querySelectorAll('button')].find(b=>/friends/i.test(b.innerText+b.ariaLabel))?.click()"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickText": "Unfollow"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "profile",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=profile]"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "settings",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=profile]"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "click": "button[aria-label*=etting]"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "search",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "click": "[data-tour=tab-discover]"
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "[data-tour=map-search]"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ },
+ {
+  "name": "freeride",
+  "steps": [
+   {
+    "goto": "/"
+   },
+   {
+    "waitFor": ".tabbar"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickText": "Free ride"
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { const W = innerWidth, out = [], app = document.querySelector(\".app\").getBoundingClientRect(), tb = document.querySelector(\".tabbar\")?.getBoundingClientRect();\nconst scrollX = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.matches(\".chips\")) return true; return false; };\nfor (const e of document.querySelectorAll(\".app *\")) { if (e.closest(\".map, svg, .rc-map, .sr\")) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === \"hidden\") continue; const n = e.tagName.toLowerCase() + \".\" + String(e.className).replace(/ /g, \".\"); const t = (e.innerText || e.getAttribute(\"aria-label\") || \"\").slice(0, 28).replace(/\\n/g, \"|\");\nif ((r.right > W + 1 || r.left < -1) && !scrollX(e)) out.push(`OVER ${n} ${Math.round(r.left)}..${Math.round(r.right)} \"${t}\"`);\nconst s = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && s.display !== \"inline\" && !/auto|scroll/.test(s.overflowX)) out.push(`CLIP ${n} ${e.scrollWidth}>${e.clientWidth} ${s.textOverflow === \"ellipsis\" ? \"(ellipsis)\" : \"\"} \"${t}\"`);\nif (e.matches(\"button, a, input, select\") && (r.height < 43.5 || r.width < 43.5) && !e.disabled && !e.matches(\".mini-btn\")) out.push(`SMALL ${n} ${Math.round(r.width)}x${Math.round(r.height)} \"${t}\"`);\n} return `     app ${Math.round(app.height)}/${innerHeight} tab ${tb ? Math.round(tb.height) + \" bottom \" + Math.round(tb.bottom) : \"-\"}` + [...new Set(out)].slice(0, 14).map((l) => \"\\n       \" + l).join(\"\"); })()"
+   }
+  ]
+ }
+]

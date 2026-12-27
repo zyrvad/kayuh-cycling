@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { appHeight } from "../viewport.ts";
 import "./sheet.css";
 
 export type Detent = "collapsed" | "half" | "full";
@@ -85,7 +86,7 @@ function DetentSheet({ class: cls, peek, detents, initial, onDetent, summary, ch
     const H = sh.offsetHeight;
     const collapsedH = Math.max(peek, head.current?.offsetHeight ?? 0);
     const natural = sh.clientHeight - bd.clientHeight + ct.offsetHeight;
-    const half = Math.max(peek + 40, Math.min(window.innerHeight * 0.45, natural));
+    const half = Math.max(peek + 40, Math.min(appHeight() * 0.45, natural));
     pos.current = { full: 0, half: Math.max(0, H - Math.min(H, half)), collapsed: Math.max(0, H - collapsedH) };
   };
   /** Detents that sit at distinct heights, in the order given. */
@@ -95,6 +96,8 @@ function DetentSheet({ class: cls, peek, detents, initial, onDetent, summary, ch
     if (!sh || pos.current[d] === undefined) return;
     sh.classList.toggle("no-anim", !animate || matchMedia("(prefers-reduced-motion: reduce)").matches);
     sh.style.transform = `translateY(${pos.current[d]}px)`;
+    // How much of the sheet shows, for things that sit just above it. At full there is nothing above, so keep the last value.
+    if (d !== "full") document.documentElement.style.setProperty("--sheet-up", `${Math.round(sh.offsetHeight - pos.current[d])}px`);
   };
   const go = (d: Detent) => {
     cur.current = d;

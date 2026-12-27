@@ -75,7 +75,23 @@ Numbers in stat tiles use `font-variant-numeric: tabular-nums`.
 Plain, short, sentence case, British spelling as the app already uses. No em dashes or en dashes in visible text.
 No emoji.
 
+## Screen size
+
+- `--app-h` (in `web/index.html`) is the height of every full-screen layer: `top: 0; height: var(--app-h)`, never
+  `bottom: 0` or `100vh`. It is `100%` in a browser tab and `100vh` in the installed app, where `<html>` is also
+  `100vh`: iOS 26 otherwise lays the app out 62 px short and cuts off anything below. In JS use `appHeight()`
+  (`web/src/viewport.ts`), not `window.innerHeight`.
+- `--tabbar-h` is the tab bar: a 56 px row plus `--tabbar-pad` (home indicator inset less 8 px, at least 6 px).
+- `--kb` is the height hidden by the keyboard, `--sheet-up` how much of the map sheet shows.
+- Check 320x568, 360x800, 375x667, 402x874 and 430x932: `node web/scripts/screens.mjs --shots
+  web/scripts/shots.fit.json --size 402x874 --insets 62,34 --out <folder>` prints overflow, clipping and small targets.
+
+## Asking first
+
+Anything that deletes, or cuts someone off, goes through `askConfirm()` (`Confirm.tsx`): a bottom sheet with a
+question, one line on what happens, Cancel and the action. Never the browser's `confirm()`.
+
 ## Layers (z-index)
 
-map 0 · overlays on map 2 · sheets 3 · tab bar 4 · page header 5 · full sheets/dialogs 30 · status shade 40 ·
+map 0 · overlays on map 2 · sheets 3 · tab bar 4 · page header 5 · full sheets 10 · menus 30 · confirm 32 · status shade 40 ·
 onboarding 60 · tour 79-81 · launch screen 100.

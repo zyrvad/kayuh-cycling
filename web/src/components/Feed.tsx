@@ -5,6 +5,7 @@ import { api, type FeedItem, type FollowInfo, type Person } from "../api.ts";
 import { screen, openRide, showToast } from "../state.ts";
 import { duration, km } from "../util.ts";
 import { Avatar } from "./common.tsx";
+import { askConfirm } from "./Confirm.tsx";
 import { Close, Share } from "./Icons.tsx";
 import { KudosButton, useTitle } from "./Rides.tsx";
 import { RouteCard } from "./RouteCard.tsx";
@@ -186,7 +187,7 @@ function Friends({ onClose }: { onClose: () => void }) {
               <p class="muted small">Send it to friends. Anyone with it can {info.privateAccount ? "ask to follow you" : "follow you"} once they've signed in.</p>
               <button class="btn primary" onClick={shareLink}><Share size={18} /> Share link</button>
               <button class="btn tertiary" onClick={async () => {
-                if (!confirm("Make a new follow link? The current one will stop working. People already following you stay.")) return;
+                if (!(await askConfirm({ title: "Make a new follow link?", text: "The current one will stop working. People already following you stay.", action: "Make new link" }))) return;
                 await act(() => api.newFollowCode(), "New link made")();
               }}>Make a new link</button>
             </section>
@@ -214,7 +215,7 @@ function Friends({ onClose }: { onClose: () => void }) {
               actions={(p) => {
                 const waiting = info.outgoing.some((o) => o.id === p.id);
                 return <button class="btn secondary sm" onClick={async () => {
-                  if (!waiting && !confirm(`Unfollow ${p.name}? You'll stop seeing rides they share with followers.`)) return;
+                  if (!waiting && !(await askConfirm({ title: `Unfollow ${p.name}?`, text: "You'll stop seeing rides they share with followers.", action: "Unfollow" }))) return;
                   await act(() => api.unfollow(p.id))();
                 }}>{waiting ? "Cancel" : "Unfollow"}</button>;
               }} />
@@ -222,7 +223,7 @@ function Friends({ onClose }: { onClose: () => void }) {
             <People title="Followers" people={info.followers} empty="No followers yet. Share your follow link to let friends see the rides you share with them."
               actions={(p) => (
                 <button class="btn secondary sm" onClick={async () => {
-                  if (!confirm(`Remove ${p.name}? They'll stop seeing rides you share with followers.`)) return;
+                  if (!(await askConfirm({ title: `Remove ${p.name}?`, text: "They'll stop seeing rides you share with followers.", action: "Remove" }))) return;
                   await act(() => api.removeFollower(p.id))();
                 }}>Remove</button>
               )} />

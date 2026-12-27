@@ -7,6 +7,7 @@ import { decodePolyline, duration, km, OPERATOR_NAMES } from "../util.ts";
 import type { MapView } from "../map.ts";
 import { Flyover } from "./Flyover.tsx";
 import { Avatar, Page, TabBar, TierBar } from "./common.tsx";
+import { askConfirm } from "./Confirm.tsx";
 import { crewSegment, Feed } from "./Feed.tsx";
 import { Back, Gear, Share, Trash } from "./Icons.tsx";
 import "./route-card.css";
@@ -210,7 +211,7 @@ function CrewPage({ id }: { id: string }) {
             </div>
             {crew.role === "owner" && (
               <button class="btn tertiary sm" onClick={async () => {
-                if (!confirm("Make a new invite link? The current one will stop working.")) return;
+                if (!(await askConfirm({ title: "Make a new invite link?", text: "The current one will stop working.", action: "Make new link" }))) return;
                 await api.newInvite(id).catch((e) => showToast(e.message));
                 load();
               }}>Make a new link</button>
@@ -231,7 +232,7 @@ function CrewPage({ id }: { id: string }) {
                   </button>
                   {r.canRemove && (
                     <button class="mini-btn" aria-label={`Remove ${r.name} from ${crew.name}`} onClick={async () => {
-                      if (!confirm(`Remove "${r.name}" from ${crew.name}? It stays in ${r.mine ? "your" : `${r.sharedBy}'s`} saved routes.`)) return;
+                      if (!(await askConfirm({ title: `Remove "${r.name}" from ${crew.name}?`, text: `It stays in ${r.mine ? "your" : `${r.sharedBy}'s`} saved routes.`, action: "Remove" }))) return;
                       await api.unshareCrewRoute(id, r.id).catch((e) => showToast(e.message));
                       load();
                     }}><Trash /></button>
@@ -395,7 +396,7 @@ function GroupRidePage({ id, map }: { id: string; map: MapView | null }) {
             <button class="btn secondary sm grow" onClick={() => shareLink(ride.title, `${location.origin}/ride/${ride.id}`)}><Share size={18} /> Share</button>
             {ride.canDelete && (
               <button class="btn destructive sm grow" onClick={async () => {
-                if (!confirm("Cancel this group ride for everyone?")) return;
+                if (!(await askConfirm({ title: "Cancel this group ride?", text: "It will be cancelled for everyone.", action: "Cancel ride", cancel: "Keep it" }))) return;
                 await api.deleteGroupRide(id).catch((e) => showToast(e.message));
                 openCrew(ride.crewId);
               }}>Cancel ride</button>

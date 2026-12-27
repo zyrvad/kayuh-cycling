@@ -7,6 +7,7 @@ import {
 } from "../fitness.ts";
 import { me, openRide, refreshMe, showToast } from "../state.ts";
 import { duration, km } from "../util.ts";
+import { askConfirm } from "./Confirm.tsx";
 import { Close, Plus } from "./Icons.tsx";
 import "./training.css";
 
@@ -140,7 +141,10 @@ function GoalSheet({ goal, taken, onClose, onSaved }: { goal: Goal | null; taken
         {replaces && <p class="muted small">You already have this goal. Saving changes its target.</p>}
         <button class="btn primary" disabled={!valid || busy}
           onClick={() => run(() => api.setGoal({ period, metric, target: value }), "Goal saved")}>{busy ? "Saving…" : "Save"}</button>
-        {goal && <button class="btn destructive" disabled={busy} onClick={() => run(() => api.deleteGoal(goal.id), "Goal deleted")}>Delete goal</button>}
+        {goal && <button class="btn destructive" disabled={busy} onClick={async () => {
+          if (!(await askConfirm({ title: `Delete your ${METRIC_LABEL[metric].toLowerCase()} goal for ${PERIOD_LABEL[period]}?`, text: "Your rides stay. Only the goal goes.", action: "Delete goal" }))) return;
+          await run(() => api.deleteGoal(goal.id), "Goal deleted");
+        }}>Delete goal</button>}
       </div>
     </div>
   );
@@ -257,13 +261,17 @@ function TrainingLog({ rides }: { rides: Ride[] }) {
       </div>
       <div class="tlog">
         <div class="tlog-row tlog-head" aria-hidden="true">
-          <span />{["M", "T", "W", "T", "F", "S", "S"].map((l, i) => <span key={i}>{l}</span>)}<span />
+          {["M", "T", "W", "T", "F", "S", "S"].map((l, i) => <span key={i}>{l}</span>)}
         </div>
         {[...weeks].reverse().map((w) => (
-          <div key={w.start} class="tlog-row">
-            <span class="tlog-week">{shortDate(w.start)}</span>
-            {w.days.map((d) => <DayDot key={d.day} d={d} size={size(d)} max={max} today={today} onTap={() => tap(d)} />)}
-            <WeekTotals w={w} />
+          <div key={w.start} class={w.rides || w.days.some((d) => d.day === today) ? "tlog-wk" : "tlog-wk empty"}>
+            <div class="tlog-cap">
+              <span>{shortDate(w.start)}</span>
+              <WeekTotals w={w} />
+            </div>
+            <div class="tlog-row">
+              {w.days.map((d) => <DayDot key={d.day} d={d} size={size(d)} max={max} today={today} onTap={() => tap(d)} />)}
+            </div>
           </div>
         ))}
       </div>
@@ -298,8 +306,7 @@ function DayDot({ d, size, max, today, onTap }: { d: DayLog<Ride>; size: number;
 function WeekTotals({ w }: { w: WeekLog<Ride> }) {
   return (
     <span class="tlog-total">
-      <b>{w.rides ? `${km(w.distanceM)} km` : "-"}</b>
-      <small class="muted">{w.rides ? duration(w.movingS) : ""}</small>
+      {w.rides ? <><b>{km(w.distanceM)} km</b> · {duration(w.movingS)}</> : "No rides"}
     </span>
   );
 }

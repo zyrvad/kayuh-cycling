@@ -1,0 +1,8 @@
+/* Confirm sheet (Confirm.tsx): a .rc-menu with a title, one line of consequence and two equal buttons. */
+.confirm-scrim { z-index: 32; }
+.confirm { gap: 6px; padding-top: 20px; }
+.confirm h3 { margin: 0 8px; font-size: 17px; overflow-wrap: anywhere; }
+.confirm p { margin: 0 8px; font-size: 15px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.confirm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.confirm-row .btn { justify-content: center; padding: 0 8px; white-space: nowrap; }
+.confirm-row .btn.destructive { background: var(--danger-soft); }

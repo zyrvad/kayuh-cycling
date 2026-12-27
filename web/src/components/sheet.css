@@ -1,6 +1,6 @@
 /* Detent sheet (Sheet.tsx with `detents`). Height is the "full" detent; position is a translateY set from JS. */
 .sheet.sheet-d {
-  --sheet-bottom: calc(72px + var(--safe-bottom, 0px));
+  --sheet-bottom: var(--tabbar-h);
   top: auto; bottom: var(--sheet-bottom);
   height: calc(100% - var(--sheet-bottom) - 64px - env(safe-area-inset-top, 0px));
   padding: 0; gap: 0; overflow: hidden;

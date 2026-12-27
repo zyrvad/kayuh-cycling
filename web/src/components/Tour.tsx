@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { endTour, tourBack, tourNext, tourRect, tourState } from "../tour.ts";
+import { appHeight } from "../viewport.ts";
 import "./tour.css";
 
 const PAD = 8;
@@ -18,7 +19,7 @@ export function TourLayer() {
   useLayoutEffect(() => {
     const node = tip.current;
     if (!node || !st) return;
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = window.innerWidth, h = appHeight();
     const pcs = probe.current ? getComputedStyle(probe.current) : null;
     const top0 = EDGE + (pcs ? parseFloat(pcs.paddingTop) || 0 : 0), bot0 = h - EDGE - (pcs ? parseFloat(pcs.paddingBottom) || 0 : 0);
     const tw = node.offsetWidth, th = node.offsetHeight;

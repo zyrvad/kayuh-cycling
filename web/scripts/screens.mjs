@@ -3,14 +3,14 @@
  * Dependency-free (Node 22: global fetch and WebSocket).
  *
  *   node web/scripts/screens.mjs --base http://127.0.0.1:8791 --out docs/brand/screens/before \
- *        --shots web/scripts/shots.before.json [--only name]
+ *        --shots web/scripts/shots.before.json [--only name] [--size 375x812] [--insets top,bottom[,left,right]]
  *
  * A shots file is a list of { name, steps: [...] }. Steps:
  *   {localStorage:{k:v}}        set before the page loads (null removes the key)
  *   {goto:"/path"}              load a page (the first step of a shot defaults to goto "/")
  *   {click:"css"}               click the first visible match
  *   {clickText:"text"}          click the smallest visible element whose text is exactly that (case-insensitive; falls back to contains)
- *   {eval:"js"}                 run in the page (awaited)
+ *   {eval:"js"}                 run in the page (awaited); a returned string is printed
  *   {wait:ms}  {waitFor:"css"}  pause / wait for a selector to appear
  *   {scroll:{selector,y}}       set scrollTop of an element ("window" for the page); y may be "end"
  * Every shot starts fresh with kayuh.devEmail=jaden@kayuh.dev, kayuh.onboarded=1, kayuh.tourDone=1 and a load of "/".
@@ -27,6 +27,9 @@ const BASE = arg("--base", "http://127.0.0.1:8791").replace(/\/$/, "");
 const OUT = arg("--out", "docs/brand/screens/out");
 const SHOTS = arg("--shots", "web/scripts/shots.before.json");
 const ONLY = arg("--only", null);
+const [WIDTH, HEIGHT] = arg("--size", "375x812").split("x").map(Number);
+/** Notch and home indicator, e.g. "62,34" for an iPhone 17 app. Default none. */
+const INSETS = arg("--insets", null)?.split(",").map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout: ${what}`)), ms))]);
 
@@ -119,7 +122,7 @@ async function runStep(cdp, step, state) {
   }
   else if ("click" in step) await tap(cdp, await cdp.eval(findCss(step.click)), step.click);
   else if ("clickText" in step) await tap(cdp, await cdp.eval(findText(step.clickText)), `"${step.clickText}"`);
-  else if ("eval" in step) await cdp.eval(step.eval);
+  else if ("eval" in step) { const v = await cdp.eval(step.eval); if (typeof v === "string" && v) console.log(v); }
   else if ("wait" in step) await sleep(step.wait);
   else if ("waitFor" in step) await waitFor(cdp, `!!document.querySelector(${JSON.stringify(step.waitFor)})`, 20000, step.waitFor);
   else if ("scroll" in step) {
@@ -146,7 +149,8 @@ async function main() {
     await withTimeout(new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error("ws error")); }), 10000, "ws open");
     const cdp = new Cdp(ws);
     await cdp.send("Page.enable");
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 2, mobile: true });
+    if (INSETS) await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: INSETS[0], bottom: INSETS[1], left: INSETS[2] ?? 0, right: INSETS[3] ?? 0 } });
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" });
     for (const shot of shots) {

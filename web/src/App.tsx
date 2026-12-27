@@ -5,6 +5,7 @@ import { Home } from "./components/Home.tsx";
 import { Discover } from "./components/Discover.tsx";
 import { Onboarding, showOnboarding } from "./components/Onboarding.tsx";
 import { TourLayer } from "./components/Tour.tsx";
+import { ConfirmLayer } from "./components/Confirm.tsx";
 import { handleFollowLink } from "./components/Feed.tsx";
 import { Plan } from "./components/Plan.tsx";
 import { Ride } from "./components/Ride.tsx";
@@ -18,6 +19,7 @@ import { loadActiveRide } from "./activeRide.ts";
 import { FreeRide } from "./components/FreeRide.tsx";
 import { loadFreeRide } from "./freeRide.ts";
 import { updateAvailable, watchForUpdates } from "./update.ts";
+import { appHeight, watchKeyboard } from "./viewport.ts";
 import { router, routerReady } from "./routerClient.ts";
 import {
   current, mapBearing, mode, rideDetail, myLocation, openCrew, openGroupRide, pickIndex, points, refreshMe, refreshPace, results, rideView, routerInfo, screen, selected,
@@ -43,6 +45,7 @@ export function App() {
       screen.value = "ride";
     } else if (loadFreeRide()) screen.value = "freeride";
     watchForUpdates();
+    watchKeyboard();
     refreshMe();
     // ?debug exposes internals for poking at from the browser console.
     if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { kayuh: { map: m, router, current } });
@@ -87,7 +90,7 @@ export function App() {
         if (!r || screen.value !== "plan") return;
         // Keep the route clear of the stop list, however long it is.
         const head = document.querySelector(".plan-top")?.getBoundingClientRect().bottom ?? 170;
-        m.fitRoute(r, { top: Math.round(head) + 24, bottom: Math.round(window.innerHeight * 0.55), left: 40, right: 40 });
+        m.fitRoute(r, { top: Math.round(head) + 24, bottom: Math.round(appHeight() * 0.55), left: 40, right: 40 });
       }),
     ];
 
@@ -134,6 +137,7 @@ export function App() {
       {s === "settings" && <SettingsPage />}
       {showOnboarding.value && s !== "ride" && !hasActiveRide() && <Onboarding />}
       <TourLayer />
+      <ConfirmLayer />
       {toast.value && <div class="toast" role="status">{toast.value}</div>}
       {updateAvailable.value && (
         <button class="update-banner" onClick={() => location.reload()}>

@@ -1,4 +1,4 @@
-.onb { position: fixed; inset: 0; z-index: 100; background: var(--ground); display: flex; flex-direction: column; overflow: hidden;
+.onb { position: fixed; inset: 0 0 auto; height: var(--app-h); z-index: 100; background: var(--ground); display: flex; flex-direction: column; overflow: hidden;
   padding: calc(8px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px)); }
 .onb-top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; flex-shrink: 0; }
 .onb-dots { display: flex; gap: 8px; }

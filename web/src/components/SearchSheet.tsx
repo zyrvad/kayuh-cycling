@@ -30,7 +30,7 @@ export function SearchSheet({ index, title, onClose }: { index: number; title: s
         <label class="searchbox">
           <Search />
           <span class="sr">{title}</span>
-          <input ref={input} type="search" value={q} placeholder="Place, address or postal code"
+          <input ref={input} type="search" value={q} placeholder="Place or postal code"
             onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         </label>
         <button class="icon-btn" aria-label="Close search" onClick={onClose}><Close /></button>
