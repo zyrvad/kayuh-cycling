@@ -72,3 +72,19 @@ npm test -w worker
 1. Create the database with `npx wrangler d1 create kayuh` (in `worker/`).
 2. Put the id it prints into `worker/wrangler.toml`.
 3. Run `npm run deploy`.
+
+## Place search (OneMap)
+
+Search needs a free OneMap account. Set its email and password as Worker secrets, from `worker/`:
+
+```bash
+npx wrangler secret put ONEMAP_EMAIL
+```
+
+```bash
+npx wrangler secret put ONEMAP_PASSWORD
+```
+
+Locally, put the same two names in `worker/.dev.vars` (git-ignored). The Worker logs in and renews
+the 3-day token itself, caching it in D1 (the password is never stored there). Without the secrets
+search returns "Place search isn't set up yet".

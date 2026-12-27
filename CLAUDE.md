@@ -31,7 +31,7 @@ repo.
 | Router | `packages/router`: plain TypeScript, no DOM/browser APIs, so a future Expo app can reuse it |
 | Web app | Vite + Preact + `@preact/signals`, MapLibre GL JS, router in a Web Worker |
 | Basemap | OpenFreeMap positron (free, no key) |
-| Place search | OneMap search API, proxied by the Worker (optional `ONEMAP_TOKEN` secret) |
+| Place search | OneMap search API, proxied by the Worker (needs `ONEMAP_EMAIL` and `ONEMAP_PASSWORD` secrets; the token renews itself) |
 | Hosting | One Cloudflare Worker with Static Assets: serves `web/dist` and `/api/*` |
 | Cloud API | Cloudflare Worker (Hono) + D1 + R2: accounts (Google + email magic link), crews, routes, group rides, ride history, feedback, OneMap/NEA proxies. Not Supabase: its free tier pauses after a week idle. |
 

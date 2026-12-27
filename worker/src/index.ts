@@ -6,7 +6,7 @@ import { registerCrews } from "./crews.ts";
 import { registerRideData } from "./rideData.ts";
 import { registerHrUpload } from "./hrUpload.ts";
 import { registerGoals } from "./goals.ts";
-import { searchPlaces } from "./search.ts";
+import { NotConfigured, oneMap } from "./onemap.ts";
 import { trimEnds } from "./polyline.ts";
 import {
   deleteRideStatements, person, PERSON_COLUMNS, registerSocial, shareStatements, SOCIAL_COUNTS, viewer, VISIBLE_RIDES,
@@ -18,7 +18,8 @@ import {
 export interface Env extends AuthEnv {
   DB: D1Database;
   ASSETS?: Fetcher;
-  ONEMAP_TOKEN?: string;
+  ONEMAP_EMAIL?: string;
+  ONEMAP_PASSWORD?: string;
 }
 
 export type App = { Bindings: Env; Variables: { userId: string; account: boolean; email: string | null } };
@@ -67,11 +68,13 @@ app.get("/api/search", async (c) => {
   if (q.length < 2) return c.json({ places: [] });
   if (q.length > 80) throw new BadRequest("q: too long");
   try {
-    const places = await searchPlaces(q, c.env.ONEMAP_TOKEN);
+    const places = await oneMap.search(q, c.env);
     return c.json({ places }, 200, { "Cache-Control": "public, max-age=86400" });
   } catch (e) {
-    console.error(e);
-    return c.json({ error: "Place search is unavailable right now" }, 502);
+    console.error(e instanceof Error ? e.message : "Place search failed");
+    const noStore = { "Cache-Control": "no-store" };
+    if (e instanceof NotConfigured) return c.json({ error: "Place search isn't set up yet" }, 503, noStore);
+    return c.json({ error: "Place search is unavailable right now" }, 502, noStore);
   }
 });
 

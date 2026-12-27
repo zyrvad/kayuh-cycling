@@ -18,7 +18,9 @@ database_id = "2541bc95-8c4e-4eb6-9896-53ee654b5723"
 migrations_dir = "migrations"
 
 # Secrets (set with `npx wrangler secret put NAME`, or in .dev.vars locally):
-#   ONEMAP_TOKEN  optional; OneMap search currently works without it
+#   ONEMAP_EMAIL, ONEMAP_PASSWORD  OneMap account, needed for place search. From worker/ run
+#     `npx wrangler secret put ONEMAP_EMAIL` and `npx wrangler secret put ONEMAP_PASSWORD`.
+#     The Worker logs in and renews the 3-day token itself (cached in D1).
 
 # Cloudflare Access (friends-only sign-in). Not secrets: the AUD tag identifies the Access
 # application and the team domain serves its public signing keys. src/auth.ts verifies every

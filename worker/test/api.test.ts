@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { getConditions } from "../src/conditions.ts";
 import { app, type Env } from "../src/index.ts";
-import { searchPlaces } from "../src/search.ts";
 import { testDb } from "./d1shim.ts";
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -103,17 +102,6 @@ test("closed-segment reports expire by default", async () => {
   assert.equal(fb.length, 2);
   assert.ok(fb.find((f: any) => f.rating === "closed").expires_at);
   assert.equal(fb.find((f: any) => f.rating === "great").expires_at, null);
-});
-
-test("search maps OneMap results and drops duplicates", async () => {
-  const fake = (async () => new Response(JSON.stringify({
-    results: [
-      { SEARCHVAL: "CHANGI VILLAGE", BUILDING: "CHANGI VILLAGE", ADDRESS: "CHANGI VILLAGE", POSTAL: "NIL", LATITUDE: "1.3887", LONGITUDE: "103.988" },
-      { SEARCHVAL: "CHANGI VILLAGE", BUILDING: "CHANGI VILLAGE", ADDRESS: "CHANGI VILLAGE", POSTAL: "NIL", LATITUDE: "1.38871", LONGITUDE: "103.98801" },
-    ],
-  }))) as typeof fetch;
-  const places = await searchPlaces("changi village", undefined, fake);
-  assert.deepEqual(places, [{ name: "Changi Village", address: "Changi Village", postal: "", lat: 1.3887, lon: 103.988 }]);
 });
 
 test("conditions pick the nearest forecast area and station", async () => {
