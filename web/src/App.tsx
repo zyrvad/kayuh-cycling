@@ -10,7 +10,7 @@ import { handleFollowLink } from "./components/Feed.tsx";
 import { Plan } from "./components/Plan.tsx";
 import { Ride } from "./components/Ride.tsx";
 import { CrewTab } from "./components/Crew.tsx";
-import { openSaved, RoutesTab } from "./components/Tabs.tsx";
+import { RoutesTab } from "./components/Tabs.tsx";
 import { RidesTab } from "./components/Rides.tsx";
 import { ProfilePage } from "./components/Profile.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
@@ -19,11 +19,13 @@ import { loadActiveRide } from "./activeRide.ts";
 import { FreeRide } from "./components/FreeRide.tsx";
 import { loadFreeRide } from "./freeRide.ts";
 import { updateAvailable, watchForUpdates } from "./update.ts";
-import { appHeight, watchKeyboard } from "./viewport.ts";
+import { planPadding, watchKeyboard } from "./viewport.ts";
 import { router, routerReady } from "./routerClient.ts";
+import { UNNAMED } from "./pointNames.ts";
+import { openSaved } from "./savedRoutes.ts";
 import {
-  current, mapBearing, mode, rideDetail, myLocation, openCrew, openGroupRide, pickIndex, points, refreshMe, refreshPace, results, rideView, routerInfo, screen, selected,
-  setPoint, sharedName, showToast, toast,
+  current, dragPoint, mapBearing, mode, rideDetail, myLocation, openCrew, openGroupRide, place, points, refreshMe, refreshPace, results, rideView, routerInfo, screen, selected,
+  sharedName, showToast, target, toast,
 } from "./state.ts";
 
 function hasActiveRide() {
@@ -55,17 +57,14 @@ export function App() {
       router.pois().then((p) => m.setPois(p));
     }).catch(() => showToast("Couldn't load Singapore's paths. Check your connection, then reload."));
     m.onTap = (ll) => {
-      const i = pickIndex.value;
-      if (i === null || screen.value !== "plan") return false;
-      setPoint(i, { ll, label: "Dropped pin" });
-      // In freeform, further taps keep extending the route.
-      if (pickIndex.value === null && mode.value === "freeform") pickIndex.value = points.value.length;
+      if (!target.value || screen.value !== "plan") return false;
+      place({ ll, label: UNNAMED }, true);
       return true;
     };
     m.onBearing = (b) => (mapBearing.value = b);
     // Twisting the map by hand during a ride means "leave it like this".
     m.onUserRotate = () => { if (screen.value === "ride") rideView.value = "free"; };
-    m.onDragPoint = (i, ll) => setPoint(i, { ll, label: points.value[i]?.label === "My location" ? "Near my location" : points.value[i]?.label ?? "Dropped pin" });
+    m.onDragPoint = dragPoint;
 
     // Map follows app state.
     const stops: (() => void)[] = [
@@ -73,7 +72,8 @@ export function App() {
       effect(() => {
         const show = screen.value === "plan";
         const pts = points.value;
-        m.setPoints(show ? pts.map((p, i) => p && { ll: p.ll, kind: i === 0 ? "start" : i === pts.length - 1 && mode.value !== "loop" ? "end" : "via", label: p.label }) : []);
+        const t = target.value;
+        m.setPoints(show ? pts.map((p, i) => p && { active: t?.kind === "set" && t.at === i, ll: p.ll, kind: i === 0 ? "start" : i === pts.length - 1 && mode.value !== "loop" ? "end" : "via", label: p.label }) : []);
       }),
       effect(() => { m.setMe(myLocation.value); }),
       effect(() => {
@@ -89,8 +89,7 @@ export function App() {
         const r = current.value;
         if (!r || screen.value !== "plan") return;
         // Keep the route clear of the stop list, however long it is.
-        const head = document.querySelector(".plan-top")?.getBoundingClientRect().bottom ?? 170;
-        m.fitRoute(r, { top: Math.round(head) + 24, bottom: Math.round(appHeight() * 0.55), left: 40, right: 40 });
+        m.fitRoute(r, planPadding(!!target.peek()));
       }),
     ];
 
@@ -123,7 +122,7 @@ export function App() {
 
   const s = screen.value;
   return (
-    <div class={`app screen-${s}${s === "rides" && rideDetail.value ? " ride-detail" : ""}`}>
+    <div class={`app screen-${s}${s === "rides" && rideDetail.value ? " ride-detail" : ""}${s === "plan" && target.value ? " picking" : ""}`}>
       <div ref={mapEl} class="map" />
       {s === "discover" && <Discover map={map} />}
       {s === "plan" && <Plan map={map} />}

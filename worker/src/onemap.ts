@@ -21,6 +21,22 @@ export interface OneMapEnv {
 
 export class NotConfigured extends Error {}
 
+/** OneMap's HTTP 400 `error` texts that we recognise. Only our own wording is ever logged. */
+const LOGIN_ERRORS: [RegExp, string][] = [
+  [/not registered\/confirmed/i, "account is not registered or confirmed"],
+  [/email address is invalid/i, "email address is invalid"],
+  [/password should be between 8 and 60/i, "password must be 8 to 60 characters"],
+  [/at least 3 out of 4 conditions/i, "password does not meet OneMap's password rules"],
+  [/password field is empty/i, "password field is empty or invalid"],
+];
+
+async function loginFailure(res: Response): Promise<string> {
+  if (res.status === 401) return "login refused";
+  if (res.status !== 400) return "";
+  const error = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error;
+  return typeof error === "string" ? LOGIN_ERRORS.find(([re]) => re.test(error))?.[1] ?? "" : "";
+}
+
 interface Token { token: string; expiresAt: number }
 
 export function createOneMap(deps: { fetch?: typeof fetch; now?: () => number } = {}) {
@@ -60,13 +76,16 @@ export function createOneMap(deps: { fetch?: typeof fetch; now?: () => number } 
       res = await fetcher(LOGIN, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: env.ONEMAP_EMAIL, password: env.ONEMAP_PASSWORD }),
+        body: JSON.stringify({ email: env.ONEMAP_EMAIL?.trim(), password: env.ONEMAP_PASSWORD }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
       throw new Error("OneMap login: request failed");
     }
-    if (!res.ok) throw new Error(`OneMap login ${res.status}`);
+    if (!res.ok) {
+      const reason = await loginFailure(res);
+      throw new Error(`OneMap login ${res.status}${reason && `: ${reason}`}`);
+    }
     // A parse error can quote the body, so replace it.
     const body = (await res.json().catch(() => null)) as { access_token?: unknown; expiry_timestamp?: unknown } | null;
     const token = body?.access_token;
@@ -130,7 +149,7 @@ export function createOneMap(deps: { fetch?: typeof fetch; now?: () => number } 
 
   return {
     async search(q: string, env: OneMapEnv): Promise<Place[]> {
-      if (!env.ONEMAP_EMAIL || !env.ONEMAP_PASSWORD) throw new NotConfigured("OneMap secrets are not set");
+      if (!env.ONEMAP_EMAIL?.trim() || !env.ONEMAP_PASSWORD) throw new NotConfigured("OneMap secrets are not set");
       const t = await currentToken(env);
       try {
         return await run(q, t);

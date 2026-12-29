@@ -1,10 +1,13 @@
-import { computed, effect, signal } from "@preact/signals";
+import { batch, computed, effect, signal } from "@preact/signals";
 import type { LonLat, Prefs, RouteResult } from "@kayuh/router";
 import { api, type Conditions, type Me } from "./api.ts";
 import { router } from "./routerClient.ts";
 import { THEMES } from "./util.ts";
 import { needsUndoReset, saveActiveRide, type ActiveRide } from "./activeRide.ts";
 import { requestCompass } from "./heading.ts";
+import { activeTarget, fill, moveRow, removeAt, type PlanPoint, type PlanPoints, type Target } from "./stops.ts";
+import { UNNAMED } from "./pointNames.ts";
+import { pinName } from "./places.ts";
 
 // ------------------------------------------------------------------ settings
 
@@ -153,19 +156,23 @@ export function showToast(msg: string) {
 // ------------------------------------------------------------------ planning
 
 export type Mode = "ab" | "loop" | "freeform";
-export interface PlanPoint { ll: LonLat; label: string }
+export type { PlanPoint } from "./stops.ts";
 
 export const mode = signal<Mode>("ab");
-/** Start, stops..., end. For a loop only the first is used. */
-export const points = signal<(PlanPoint | null)[]>([null, null]);
+/** Start, stops..., end. For a loop only the first is used. Only the start and end can be empty: see `pick`. */
+export const points = signal<PlanPoints>([null, null]);
 export const loopKm = signal(12);
 export const results = signal<RouteResult[]>([]);
 export const selected = signal(0);
 export const planning = signal(false);
 export const planError = signal<string | null>(null);
 export const current = computed<RouteResult | null>(() => results.value[selected.value] ?? null);
-/** Index of the point the next map tap will set, if any. */
-export const pickIndex = signal<number | null>(null);
+/** The row the rider chose to fill in or change, if any. A new stop is only here until it has a place. */
+export const pick = signal<Target | null>(null);
+/** What the next map tap or search result sets: `pick`, or else the first empty start or destination. */
+export const target = computed(() => activeTarget(points.value, pick.value));
+/** The place that was just set, for the short confirmation on its row. */
+export const justSet = signal<{ at: number; label: string } | null>(null);
 /** Name of a shared route when the app was opened from a share link. */
 export const sharedName = signal<string | null>(null);
 export const savedRouteId = signal<string | null>(null);
@@ -178,44 +185,98 @@ export const rideView = signal<"heading" | "north" | "free">("heading");
 export const conditions = signal<Conditions | null>(null);
 export const routerInfo = signal<{ nodes: number; built: string } | null>(null);
 
-export function setPoint(i: number, p: PlanPoint | null) {
+/** Everything that decides the route. Names are left out: a better name mustn't plan the route again. */
+export const planKey = computed(() =>
+  `${mode.value}|${mode.value === "loop" ? loopKm.value : ""}|${JSON.stringify(points.value.map((p) => p?.ll ?? null))}`);
+
+// A route stops being "saved" as soon as anything in it changes, however it changed.
+let savedKey: string | null = null;
+effect(() => {
+  const key = planKey.value;
+  if (savedKey !== null && savedKey !== key) savedRouteId.value = null;
+  savedKey = key;
+});
+
+const CONFIRM_MS = 1800;
+let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+function confirmSet(at: number) {
+  justSet.value = { at, label: points.value[at]?.label ?? "" };
+  clearTimeout(confirmTimer);
+  confirmTimer = setTimeout(() => (justSet.value = null), CONFIRM_MS);
+}
+
+/** Put a place in the active row. In freeform, the route then keeps extending until Done. */
+export function place(p: PlanPoint, fromMap = false) {
+  const t = target.value;
+  if (!t) return;
+  const hadEmpty = points.value.some((x) => !x);
+  const next = fill(points.value, t, p);
+  batch(() => {
+    points.value = next.points;
+    const done = next.points.every(Boolean);
+    pick.value = mode.value === "freeform" && done && (fromMap || hadEmpty || t.kind === "extend") ? { kind: "extend" } : null;
+    confirmSet(next.at);
+  });
+  nameUnnamed();
+}
+
+/** A pin was dragged: same point, new place, new name. */
+export function dragPoint(i: number, ll: LonLat) {
   const next = points.value.slice();
-  next[i] = p;
+  next[i] = { ll, label: UNNAMED };
   points.value = next;
-  savedRouteId.value = null;
-  // If we were waiting for a map tap for this point, move on to the next empty one (if any).
-  if (pickIndex.value === i && p) {
-    const empty = next.findIndex((x) => !x);
-    pickIndex.value = empty >= 0 ? empty : null;
+  confirmSet(i);
+  nameUnnamed();
+}
+
+/** Give every unnamed point the name of the nearest landmark, one at a time so two don't end up the same. */
+export async function nameUnnamed() {
+  for (const p of points.value) {
+    if (p?.label !== UNNAMED) continue;
+    const label = await pinName(p.ll, points.value.flatMap((x) => (x && x !== p ? [x.label] : []))).catch(() => UNNAMED);
+    // The list may have changed while looking it up: only touch this same point, wherever it is now.
+    const at = points.value.indexOf(p);
+    if (at < 0 || label === UNNAMED) continue;
+    const next = points.value.slice();
+    next[at] = { ...p, label };
+    points.value = next;
+    if (justSet.value?.at === at) justSet.value = { at, label };
   }
 }
 
-export function addStop() {
-  const next = points.value.slice();
-  next.splice(next.length - 1, 0, null);
-  points.value = next;
-  pickIndex.value = next.length - 2;
+/** Start a new stop, or drop the one already started. */
+export function toggleNewStop() {
+  pick.value = pick.value?.kind === "insert" ? null : { kind: "insert", at: Math.max(1, points.value.length - 1) };
+}
+
+/** Change what's in a slot: it stays as it is until a new place is chosen. */
+export function changePoint(at: number) {
+  pick.value = { kind: "set", at };
+}
+
+export function cancelPick() {
+  pick.value = null;
+}
+
+function apply(next: { points: PlanPoints; pick: Target | null }) {
+  batch(() => {
+    justSet.value = null;
+    if (next.points.some((p, i) => p !== points.value[i]) || next.points.length !== points.value.length) points.value = next.points;
+    pick.value = next.pick;
+  });
 }
 
 export function removePoint(i: number) {
-  const next = points.value.slice();
-  if (next.length <= 2) next[i] = null;
-  else next.splice(i, 1);
-  points.value = next;
-  savedRouteId.value = null;
+  apply(removeAt(points.value, pick.value, i));
 }
 
-/** Move a point (start, stop or end) to another slot; the others keep their order. */
+/** Move a row (start, stop, end, or the new stop) to another slot; the others keep their order. */
 export function movePoint(from: number, to: number) {
-  const next = points.value.slice();
-  const [p] = next.splice(from, 1);
-  next.splice(to, 0, p);
-  points.value = next;
-  savedRouteId.value = null;
+  apply(moveRow(points.value, pick.value, from, to));
 }
 
 export function reverseRoute() {
-  points.value = points.value.slice().reverse();
+  apply({ points: points.value.slice().reverse(), pick: null });
 }
 
 export function routeName(): string {
@@ -227,15 +288,17 @@ export function routeName(): string {
 
 let planSeq = 0;
 effect(() => {
-  const m = mode.value;
-  const pts = points.value;
-  const km = loopKm.value;
+  void planKey.value; // plan again when the places change, not when they are only renamed
+  const m = mode.peek();
+  const pts = points.peek();
+  const km = loopKm.peek();
   const pr = prefs.value;
   const capMin = cap.value;
   const seq = ++planSeq;
   const ready = m === "loop" ? !!pts[0] : pts.every(Boolean) && pts.length >= 2;
   if (!ready) {
     results.value = [];
+    planning.value = false;
     planError.value = null;
     return;
   }
@@ -297,6 +360,7 @@ export function buildActiveRide(r: RouteResult): Omit<ActiveRide, "savedAt"> {
 }
 
 export function startRide(r: RouteResult) {
+  pick.value = null;
   saveActiveRide(buildActiveRide(r));
   const compass = requestCompass();
   if (!needsUndoReset()) return void (screen.value = "ride");

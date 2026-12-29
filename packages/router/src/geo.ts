@@ -60,3 +60,24 @@ export function simplifyLine(pts: LonLat[], tolM: number): LonLat[] {
   }
   return pts.filter((_, i) => keep[i]);
 }
+
+/** Decode a Google encoded polyline, precision 5 (the paths in connectors.json). */
+export function decodeLine(text: string): LonLat[] {
+  const out: LonLat[] = [];
+  let i = 0, lat = 0, lon = 0;
+  const next = () => {
+    let shift = 0, v = 0, b: number;
+    do {
+      b = text.charCodeAt(i++) - 63;
+      v |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    return v & 1 ? ~(v >> 1) : v >> 1;
+  };
+  while (i < text.length) {
+    lat += next();
+    lon += next();
+    out.push([lon / 1e5, lat / 1e5]);
+  }
+  return out;
+}

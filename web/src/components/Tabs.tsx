@@ -1,25 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, type SavedRoute } from "../api.ts";
-import { loopKm, mode, points, savedRouteId, screen, showToast } from "../state.ts";
+import { screen, showToast } from "../state.ts";
 import { duration, km } from "../util.ts";
 import { Page, TabBar } from "./common.tsx";
 import { More, Share, Trash, Watch } from "./Icons.tsx";
 import { RouteCard } from "./RouteCard.tsx";
 import { sendSavedToWatch } from "../gpxExport.ts";
+import { openSaved } from "../savedRoutes.ts";
 import { ShareSheet } from "./ShareSheet.tsx";
-
-export function openSaved(r: Pick<SavedRoute, "id" | "mode" | "name" | "points" | "distanceM">) {
-  // Saved loops carry their corners as stops, so every saved route replays as a fixed A-to-B.
-  mode.value = r.mode === "freeform" ? "freeform" : "ab";
-  const isLoop = r.mode === "loop";
-  const endLabel = isLoop ? "Back to start" : r.name.split("→").pop()!.trim() || "End";
-  points.value = r.points.map((ll, i) => ({
-    ll, label: i === 0 ? (isLoop ? "Loop start" : "Start") : i === r.points.length - 1 ? endLabel : isLoop ? `Loop point ${i}` : `Stop ${i}`,
-  }));
-  loopKm.value = Math.max(4, Math.round(r.distanceM / 1000));
-  savedRouteId.value = r.id;
-  screen.value = "plan";
-}
 
 function useLoad<T>(load: () => Promise<T>): [T | null, string | null, () => void] {
   const [data, setData] = useState<T | null>(null);
@@ -84,7 +72,7 @@ export function RoutesTab() {
       )}
       {sharing && (
         <ShareSheet name={sharing.name} routeId={async () => sharing.id} onClose={() => { setSharing(null); reload(); }}
-          summary={summary(sharing)} />
+          summary={summary(sharing)} onWatch={() => sendSavedToWatch(sharing)} />
       )}
     </>
   );

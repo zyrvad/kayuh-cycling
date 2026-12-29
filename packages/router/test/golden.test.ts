@@ -8,7 +8,7 @@ import { gunzipSync } from "node:zlib";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  createContext, CYCLEWAY, parseGraph, PCN, planLoops, planRoute, PoiIndex, ROAD, SHARED, type LonLat,
+  createContext, CYCLEWAY, cutLine, decodeLine, orientSection, parseGraph, PCN, planLoops, planRoute, PoiIndex, ROAD, SHARED, type LonLat,
   type RouteResult,
 } from "../src/index.ts";
 
@@ -110,4 +110,22 @@ test("re-routing mid-ride starts where you are and fits the rest of the current 
   assert.equal(r.legs[0].from.parking, undefined, "no walk to parking: you're already riding");
   assert.ok(r.legs[0].timeS <= 8 * 60, `first leg ${Math.round(r.legs[0].timeS / 60)} min, only 8 left`);
   assert.ok(r.legs.length >= 2);
+});
+
+test("rides a chosen section of Punggol Waterway", () => {
+  const { connectors } = JSON.parse(readFileSync(dataDir + "connectors.json", "utf8"));
+  const waterway = connectors.find((c: { id: string }) => c.id === "punggol-waterway");
+  const start: LonLat = [103.9105, 1.4190], end: LonLat = [103.9020, 1.4067];
+  const line = orientSection(cutLine(decodeLine(waterway.paths[0].line), 500, 3500), start, end);
+  const req = { points: [start, end], capMinutes: 30 };
+  let t0 = performance.now();
+  const plain = planRoute(ctx, req, "nicest");
+  const without = performance.now() - t0;
+  t0 = performance.now();
+  const r = planRoute(ctx, { ...req, along: [{ after: 0, line }] }, "nicest");
+  const sec = r.sections![0];
+  console.log(`  section: ${Math.round(sec.followedM)} of ${Math.round(sec.lengthM)} m followed, ${(r.distanceM / 1000).toFixed(1)} km `
+    + `(plain ${(plain.distanceM / 1000).toFixed(1)} km), ${r.legs.length} legs; ${Math.round(without)} ms without, ${Math.round(performance.now() - t0)} ms with`);
+  assert.ok(sec.followedM >= 0.85 * sec.lengthM);
+  assert.ok(r.distanceM < plain.distanceM + 3 * sec.lengthM);
 });

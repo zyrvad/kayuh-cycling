@@ -1,5 +1,6 @@
 import type { LonLat, LoopRequest, PlanRequest, Poi, RouteResult } from "@kayuh/router";
 import type { WorkerRequest } from "./router.worker.ts";
+import type { NamedWay } from "./nearby.ts";
 
 export type NearbyParking = Poi & { name: string; dist: number };
 
@@ -53,6 +54,8 @@ export const router = {
   loops: (req: LoopRequest) => call<RouteResult[]>({ type: "loops", req }),
   gpx: (route: RouteResult, name: string) => call<string>({ type: "gpx", route, name }),
   parkingNear: ([lon, lat]: LonLat, radiusM = 300) => call<NearbyParking[]>({ type: "parkingNear", lon, lat, radiusM }),
+  /** Named paths and streets within 250 m, nearest first. */
+  waysNear: ([lon, lat]: LonLat) => call<NamedWay[]>({ type: "waysNear", lon, lat }),
   pois: () => call<Poi[]>({ type: "pois" }),
   /** Path type (0-5, or -1 off the network) under each point, for imported tracks. */
   classify: (coords: LonLat[]) => call<number[]>({ type: "classify", coords }),

@@ -44,3 +44,17 @@ Shared bikes may park at any public bike rack or yellow box (LTA put its QR code
 The complete list is LTA DataMall's `BicycleParkingv2` API; set `LTA_DATAMALL_KEY` (free, from
 https://datamall.lta.gov.sg) and rerun `data/fetch.py --skip-osm`, then the pipeline.
 The HelloRide/Anywheel apps' data isn't published, and copying it out of the apps would break their terms.
+
+## Named park connectors
+
+`web/public/data/connectors.json`, built by `pipeline/connectors.py` on 2026-12-29: 137 named connectors following rideable paths (format at the top of the script).
+Path km includes both banks and branches, so it can exceed the NParks line.
+
+| Loop | NParks line matched | Path km | NParks km |
+|---|---|---|---|
+| Central Urban Loop | 95% | 47.8 | 47.3 |
+| Eastern Coastal Loop | 92% | 85.3 | 91.8 |
+| North Eastern Riverine Loop | 96% | 47.5 | 44.8 |
+| Northern Explorer Loop | 97% | 57.5 | 57.1 |
+| Southern Ridges Loop | 93% | 41.3 | 40.6 |
+| Western Adventure Loop | 98% | 63.4 | 53.9 |

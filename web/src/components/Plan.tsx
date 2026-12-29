@@ -1,17 +1,21 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { RouteResult } from "@kayuh/router";
-import { api, type CrewSummary, type NewRoute } from "../api.ts";
+import { api, type CrewSummary } from "../api.ts";
 import { sendToWatch } from "../gpxExport.ts";
+import { ensureSaved, toNewRoute } from "../savedRoutes.ts";
 import {
-  addStop, cap, current, groupCap, loopKm, me, mode, movePoint, openCrew, openGroupRide, refreshMe, pickIndex, planError, planning, points, prefs, removePoint, results,
-  reverseRoute, routeName, savedRouteId, screen, selected, settings, sharedName, showToast, startRide,
+  cancelPick, cap, changePoint, current, groupCap, justSet, me, mode, openGroupRide, place, planError, planning, points, refreshMe, results, reverseRoute,
+  routeName, savedRouteId, screen, selected, settings, sharedName, showToast, startRide, target, toggleNewStop,
 } from "../state.ts";
-import { duration, encodePolyline, km, OPERATOR_NAMES } from "../util.ts";
+import { canCancel } from "../stops.ts";
+import { duration, km, OPERATOR_NAMES } from "../util.ts";
 import { Compass, Sheet, TierBar } from "./common.tsx";
-import { Back, Bookmark, ChevronDown, ChevronUp, Close, Grip, Plus, Share, Swap, Timer, Watch } from "./Icons.tsx";
+import { Back, Bookmark, ChevronDown, ChevronUp, Close, Pin, Plus, Share, Swap, Timer } from "./Icons.tsx";
 import type { MapView } from "../map.ts";
+import { planPadding } from "../viewport.ts";
 import { SearchSheet } from "./SearchSheet.tsx";
 import { ShareSheet } from "./ShareSheet.tsx";
+import { StopList, StopsSummary, targetWords } from "./StopList.tsx";
 
 const PROFILE_LABEL = { nicest: "Nicest", balanced: "Balanced", direct: "Direct" } as const;
 const PROFILE_NOTE = {
@@ -40,179 +44,127 @@ function explainOption(r: RouteResult, all: RouteResult[]): string {
 }
 const AMENITY_LABEL: Record<string, string> = { water: "water", toilet: "toilet", hawker: "hawker centre", mrt: "MRT", bike_shop: "bike shop" };
 
-function toNewRoute(r: RouteResult): NewRoute {
-  const pts = points.value.filter(Boolean).map((p) => p!.ll);
-  return {
-    name: routeName().slice(0, 80),
-    mode: mode.value,
-    profile: r.profile,
-    // A loop is stored with its generated corners so it replays exactly.
-    points: mode.value === "loop" ? [pts[0], ...r.vias, pts[0]] : pts,
-    prefs: prefs.value,
-    distanceM: Math.round(r.distanceM),
-    timeS: Math.round(r.timeS),
-    tierM: r.tierM.map(Math.round),
-    legs: r.legs.length,
-    polyline: encodePolyline(r.coords),
-  };
-}
-
-async function ensureSaved(r: RouteResult): Promise<string> {
-  if (savedRouteId.value) return savedRouteId.value;
-  const { id } = await api.saveRoute(toNewRoute(r));
-  savedRouteId.value = id;
-  return id;
-}
-
 const shareSummary = (r: RouteResult) =>
   `${km(r.distanceM)} km · ${duration(r.timeS)} · ${Math.round((100 * (r.tierM[0] + r.tierM[1])) / Math.max(1, r.distanceM))}% on park connectors and cycling paths`;
 
-/** Where row `i` should sit while row `from` is being dragged to `to`. */
-function shiftFor(i: number, from: number, to: number, rowH: number): number {
-  if (i === from) return 0;
-  if (from < to && i > from && i <= to) return -rowH;
-  if (from > to && i >= to && i < from) return rowH;
-  return 0;
-}
-
-function PointRows({ onEdit }: { onEdit: (i: number) => void }) {
-  const pts = points.value;
-  const isLoop = mode.value === "loop";
-  const rows = isLoop ? pts.slice(0, 1) : pts;
-  const [drag, setDrag] = useState<{ from: number; dy: number; rowH: number } | null>(null);
-  const target = drag ? Math.max(0, Math.min(rows.length - 1, drag.from + Math.round(drag.dy / drag.rowH))) : -1;
-  const canDrag = !isLoop && rows.length > 1;
-
-  const onDown = (i: number) => (e: PointerEvent) => {
-    // Keep our own handle on the element: e.currentTarget is cleared once this handler returns.
-    const el = e.currentTarget as HTMLElement;
-    const row = el.closest(".point-row") as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    const startY = e.clientY;
-    const rowH = row.offsetHeight + 2;
-    setDrag({ from: i, dy: 0, rowH });
-    const move = (ev: PointerEvent) => setDrag({ from: i, dy: ev.clientY - startY, rowH });
-    const up = (ev: PointerEvent) => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      const to = Math.max(0, Math.min(rows.length - 1, i + Math.round((ev.clientY - startY) / rowH)));
-      setDrag(null);
-      if (to !== i) movePoint(i, to);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-  };
-
-  return (
-    <div class="point-rows">
-      {rows.map((p, i) => {
-        // Kinds follow the slot, so a stop dragged to the top becomes the start.
-        const kind = i === 0 ? "start" : i === rows.length - 1 ? "end" : "via";
-        const empty = kind === "start" ? "Choose start" : kind === "end" ? "Choose destination" : "Choose a stop";
-        const style = drag
-          ? { transform: `translateY(${i === drag.from ? drag.dy : shiftFor(i, drag.from, target, drag.rowH)}px)`, transition: i === drag.from ? "none" : "transform 120ms ease" }
-          : undefined;
-        return (
-          <div key={i} class={drag?.from === i ? "point-row dragging" : "point-row"} style={style}>
-            <span class={`dot dot-${kind}`} />
-            <button class={p ? "point-label" : "point-label empty"} onClick={() => onEdit(i)}>
-              {pickIndex.value === i ? "Tap the map…" : p?.label ?? empty}
-            </button>
-            {(rows.length > 2 || p) && (
-              <button class="mini-btn" aria-label={rows.length > 2 ? `Remove ${p?.label ?? empty}` : `Clear ${p?.label ?? empty}`}
-                onClick={() => removePoint(i)}><Close size={16} /></button>
-            )}
-            {canDrag && (
-              <button class="mini-btn grip" aria-label={`Move ${p?.label ?? empty}: drag, or use the arrow keys`}
-                onPointerDown={onDown(i)}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); movePoint(i, i - 1); }
-                  if (e.key === "ArrowDown" && i < rows.length - 1) { e.preventDefault(); movePoint(i, i + 1); }
-                }}>
-                <Grip />
-              </button>
-            )}
-          </div>
-        );
-      })}
-      {isLoop && (
-        <label class="loop-slider">
-          <span>Distance <strong>{loopKm.value} km</strong></span>
-          <input type="range" min={4} max={60} step={1} value={loopKm.value}
-            onChange={(e) => (loopKm.value = Number((e.target as HTMLInputElement).value))} />
-        </label>
-      )}
-    </div>
-  );
-}
-
-/** Collapsed stop list: start → N stops → end on one line. */
-function StopsSummary({ onOpen }: { onOpen: () => void }) {
-  const pts = points.value;
-  const stops = pts.length - 2;
-  return (
-    <button class="stops-summary" onClick={onOpen} aria-label="Show all stops">
-      <span class="summary-line"><span class="dot dot-start" /><span class="ellipsis">{pts[0]?.label ?? "Start"}</span></span>
-      <span class="summary-stops">{stops} stop{stops === 1 ? "" : "s"}</span>
-      <span class="summary-line"><span class="dot dot-end" /><span class="ellipsis">{pts[pts.length - 1]?.label ?? "Destination"}</span></span>
-    </button>
-  );
-}
+const LOWERED = "calc(168px + var(--safe-bottom))";
 
 export function Plan({ map }: { map: MapView | null }) {
-  const [editing, setEditing] = useState<number | null>(null);
+  const [searching, setSearching] = useState(false);
   const [listOpen, setListOpen] = useState(true);
   const [groupForm, setGroupForm] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
   const r = current.value;
   const isLoop = mode.value === "loop";
   const capMin = cap.value;
   const op = OPERATOR_NAMES[settings.value.operator];
-  // Two or more stops make the list tall enough to hide the map: let it fold to one line.
-  const collapsible = !isLoop && points.value.length >= 4;
-  const collapsed = collapsible && !listOpen && pickIndex.value === null;
+  const pts = points.value;
+  const t = target.value;
+  const words = t && targetWords(t, pts);
+  const cancellable = canCancel(pts, t);
+  // With a stop or more the list gets tall: let it fold to one line. It opens again whenever a row is waiting.
+  const collapsible = !isLoop && pts.length >= 3 && !t;
+  const collapsed = collapsible && !listOpen;
+  const busy = planning.value;
 
+  // Changing a place: keep its pin in the part of the map that shows.
+  const moving = t?.kind === "set" && !searching ? pts[t.at] : null;
+  useEffect(() => {
+    if (moving) map?.reveal(moving.ll, { top: top.current?.getBoundingClientRect().bottom ?? 200, bottom: 180 });
+  }, [moving]);
+
+  // The list folding, or the panel coming down for a map tap, changes how much map shows.
+  const waiting = !!t;
+  useEffect(() => { if (r) map?.refitRoute(r, planPadding(waiting)); }, [collapsed, waiting]);
+
+  // Escape backs out of the row being filled in, like the Cancel button.
+  useEffect(() => {
+    if (!cancellable || searching || sharing || groupForm) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") cancelPick(); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [cancellable, searching, sharing, groupForm]);
+
+  // Keyboard and screen reader: go to the new row, and back to the button when it closes with nothing else focused.
+  const adding = t?.kind === "insert";
+  useEffect(() => {
+    if (!adding) return;
+    const focus = (sel: string) => document.querySelector<HTMLElement>(`.plan-top ${sel}`)?.focus({ preventScroll: true });
+    focus("[data-active-row]");
+    return () => { if (document.activeElement === document.body) focus(".head-bar .btn"); };
+  }, [adding]);
+
+  const search = (at: number | null) => {
+    if (at !== null) changePoint(at);
+    setSearching(true);
+  };
+  const back = () => {
+    // Part way through a new stop or a change, Back undoes that and keeps the route.
+    if (cancellable && t?.kind !== "extend") return cancelPick();
+    cancelPick();
+    screen.value = "discover";
+    sharedName.value = null;
+    groupCap.value = null;
+  };
+  const save = async (route: RouteResult) => {
+    setSaving(true);
+    await ensureSaved(route).then(() => showToast("Saved to Routes")).catch((e) => showToast(e.message));
+    setSaving(false);
+  };
+
+  const backButton = <button class="icon-btn soft" aria-label="Back" onClick={back}><Back /></button>;
   return (
     <>
-      <div class="plan-top">
-        <div class="plan-head raised-card" data-tour="plan-stops">
-          <button class="icon-btn soft" aria-label="Back" onClick={() => { screen.value = "discover"; pickIndex.value = null; sharedName.value = null; groupCap.value = null; }}><Back /></button>
-          {collapsed
-            ? <StopsSummary onOpen={() => setListOpen(true)} />
-            : <PointRows onEdit={(i) => setEditing(i)} />}
-          {!isLoop && (
-            <div class="head-actions">
-              {!collapsed && <button class="icon-btn soft" aria-label="Add a stop" onClick={() => { addStop(); setListOpen(true); }}><Plus /></button>}
-              {!collapsed && <button class="icon-btn soft" aria-label="Reverse route" onClick={reverseRoute}><Swap /></button>}
+      <div class="plan-top" ref={top}>
+        {isLoop ? (
+          <div class="plan-head raised-card" data-tour="plan-stops">
+            {backButton}
+            <StopList onSearch={search} />
+          </div>
+        ) : (
+          <div class="plan-head raised-card stacked" data-tour="plan-stops">
+            <div class="head-bar">
+              {backButton}
+              {collapsed ? <StopsSummary onOpen={() => setListOpen(true)} /> : <strong class="head-title">{cancellable ? words!.title : ""}</strong>}
+              {!cancellable && !collapsed && (
+                <button class="icon-btn soft" aria-label="Reverse route" disabled={!pts.some(Boolean)} onClick={reverseRoute}><Swap /></button>
+              )}
               {collapsible && (
                 <button class="icon-btn soft" aria-label={collapsed ? "Show all stops" : "Hide the stop list"} aria-expanded={!collapsed}
                   onClick={() => setListOpen(collapsed)}>
                   {collapsed ? <ChevronDown /> : <ChevronUp />}
                 </button>
               )}
+              {!collapsed && (
+                <button class="btn secondary sm" onClick={() => {
+                  if (cancellable) return cancelPick();
+                  toggleNewStop();
+                  setListOpen(true);
+                }}>
+                  {!cancellable ? <><Plus /> Add stop</> : t!.kind === "extend" ? "Done" : "Cancel"}
+                </button>
+              )}
             </div>
-          )}
-        </div>
-
-        {pickIndex.value !== null && (
-          <div class="pick-banner" role="status">
-            {pickIndex.value >= points.value.length
-              ? "Tap the map to extend the route"
-              : `Tap the map to set the ${pickIndex.value === 0 ? "start" : pickIndex.value === points.value.length - 1 ? "destination" : "stop"}`}
-            <button class="link-btn" onClick={() => (pickIndex.value = null)}>{pickIndex.value >= points.value.length ? "Done" : "Cancel"}</button>
+            {!collapsed && <StopList onSearch={search} />}
           </div>
         )}
-        <Compass onClick={() => map?.rotateTo(0)} class="align-end" />
+        <div class="map-line">
+          {words && <div class="map-hint" key={words.hint}><Pin size={16} />{words.hint}</div>}
+          <Compass onClick={() => map?.rotateTo(0)} />
+        </div>
+        <span class="sr" role="status">
+          {justSet.value ? `Set to ${justSet.value.label}` : words ? `${words.title}. Search, or tap the map.` : ""}
+        </span>
       </div>
 
-      <Sheet class={r ? "sheet plan-sheet" : "sheet plan-sheet compact"} peek={r ? 200 : 96}>
+      <Sheet class={r ? "sheet plan-sheet" : "sheet plan-sheet compact"} peek={r ? 200 : 96} lower={r && t ? LOWERED : undefined}>
         {sharedName.value && <div class="banner info">Shared route: {sharedName.value}</div>}
         {planning.value && !r && <div class="muted center pad">Finding the nicest paths…</div>}
         {planError.value && <div class="banner warn">{planError.value}</div>}
         {!r && !planning.value && !planError.value && (
-          <div class="muted center pad">Choose {isLoop ? "where to start" : "a start and a destination"} to see routes.</div>
+          <div class="muted center pad">Choose {isLoop ? "where to start" : pts[0] ? "a destination" : pts[pts.length - 1] ? "a start" : "a start and a destination"} to see routes.</div>
         )}
         {r && (
           <>
@@ -230,7 +182,7 @@ export function Plan({ map }: { map: MapView | null }) {
             {!isLoop && <p class="option-note">{explainOption(r, results.value)}</p>}
             <div class="stats">
               <div><span class="big">{km(r.distanceM)}</span><span class="unit"> km</span></div>
-              <div><span class="big">{duration(r.timeS).replace(" min", "")}</span><span class="unit">{r.timeS < 3600 ? " min" : ""}</span></div>
+              <div><span class="big">{duration(r.timeS).replace(" min", "")}</span><span class="unit">{duration(r.timeS).endsWith("min") ? " min" : ""}</span></div>
               <div class="muted">{r.signals} traffic light{r.signals === 1 ? "" : "s"}{r.walkS >= 60 ? ` · +${Math.round(r.walkS / 60)} min walk` : ""}</div>
             </div>
             <TierBar tierM={r.tierM} labels />
@@ -246,7 +198,6 @@ export function Plan({ map }: { map: MapView | null }) {
             )}
             {r.warnings.map((w) => <div key={w} class="banner warn">{w}</div>)}
 
-            <button class="btn outline crew-cta" onClick={() => setSharing(true)}><Share size={18} /> Share with your crew</button>
             <ol class="legs" aria-label="Legs">
               <li class="leg start-leg">
                 <div class="leg-rail"><span class="leg-dot start" /><span class="rail" /></div>
@@ -276,26 +227,26 @@ export function Plan({ map }: { map: MapView | null }) {
         )}
       </Sheet>
 
+      {/* Off while a changed route is being worked out: until then the panel still shows the previous one. */}
       {r && (
-        <div class="action-bar">
-          <button class="icon-btn outline" aria-label={savedRouteId.value ? "Saved" : "Save route"} aria-pressed={!!savedRouteId.value}
-            onClick={() => ensureSaved(r).then(() => showToast("Saved to Routes")).catch((e) => showToast(e.message))}>
-            <Bookmark fill={savedRouteId.value ? "currentColor" : "none"} />
+        <div class="action-bar" aria-busy={busy}>
+          <button class="btn secondary" aria-pressed={!!savedRouteId.value} disabled={busy || saving} onClick={() => save(r)}>
+            <Bookmark fill={savedRouteId.value ? "currentColor" : "none"} /> {savedRouteId.value ? "Saved" : "Save"}
           </button>
-          <button class="icon-btn outline" aria-label="Share route" onClick={() => setSharing(true)}><Share /></button>
-          <button class="btn outline grow nowrap" data-tour="plan-watch" onClick={() => sendToWatch(r, routeName()).catch((e) => showToast(e.message))}><Watch /> Send to watch (GPX)</button>
-          <button class="btn primary grow" data-tour="ride-button" onClick={() => startRide(r)}>Start ride</button>
+          <button class="btn secondary" data-tour="plan-share" disabled={busy} onClick={() => setSharing(true)}><Share /> Share</button>
+          <button class="btn primary grow" data-tour="ride-button" disabled={busy} onClick={() => startRide(r)}>{busy ? "Updating…" : "Start ride"}</button>
         </div>
       )}
 
       {sharing && r && (
-        <ShareSheet name={routeName()} summary={shareSummary(r)} routeId={() => ensureSaved(r)}
+        <ShareSheet name={routeName()} summary={shareSummary(r)} routeId={() => ensureSaved(r)} onWatch={() => sendToWatch(r, routeName())}
           onGroupRide={() => { setSharing(false); setGroupForm(true); }} onClose={() => setSharing(false)} />
       )}
       {groupForm && r && <GroupRideForm route={r} onClose={() => setGroupForm(false)} />}
-      {editing !== null && (
-        <SearchSheet index={editing} title={editing === 0 ? "Start" : editing === points.value.length - 1 ? "Destination" : "Stop"}
-          onClose={() => setEditing(null)} />
+      {searching && t && (
+        <SearchSheet title={targetWords(t, pts).title} onPick={(p) => { setSearching(false); place(p); }}
+          onMap={() => setSearching(false)}
+          onClose={() => { setSearching(false); if (t.kind !== "extend") cancelPick(); }} />
       )}
     </>
   );

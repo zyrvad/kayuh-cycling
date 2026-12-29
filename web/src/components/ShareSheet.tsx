@@ -1,17 +1,19 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, type CrewSummary } from "../api.ts";
 import { me, refreshMe, screen, showToast } from "../state.ts";
-import { Close, Share, TabCrew } from "./Icons.tsx";
+import { Close, Share, TabCrew, Watch } from "./Icons.tsx";
 
 /**
  * One place to share a route: with any of your crews (it shows on the crew page),
  * as a group ride with a date, or as a link for anyone.
  */
-export function ShareSheet({ name, summary, routeId, onGroupRide, onClose }: {
+export function ShareSheet({ name, summary, routeId, onWatch, onGroupRide, onClose }: {
   name: string;
   summary: string;
   /** The saved route's id, saving it first if needed. */
   routeId: () => Promise<string>;
+  /** Hand the route to a watch app as a GPX file. */
+  onWatch: () => Promise<void>;
   onGroupRide?: () => void;
   onClose: () => void;
 }) {
@@ -67,6 +69,15 @@ export function ShareSheet({ name, summary, routeId, onGroupRide, onClose }: {
           <strong>{name}</strong>
           <span class="muted small">{summary}</span>
         </div>
+
+        <button class="list-card share-row watch-row" disabled={busy === "watch"} onClick={async () => {
+          setBusy("watch");
+          await onWatch().catch((e) => showToast(e instanceof Error ? e.message : "Couldn't make the GPX file"));
+          setBusy(null);
+        }}>
+          <span class="avatar"><Watch /></span>
+          <span class="list-main"><strong>Send to watch</strong><span class="muted small">GPX file for Huawei Health or Zepp</span></span>
+        </button>
 
         <section class="stack-8">
           <h2 class="section-title">With your crew</h2>

@@ -30,6 +30,7 @@ from pyproj import Transformer
 sys.path.insert(0, str(Path(__file__).parent))
 from classify import (FOOTPATH, QUIET_ROAD, ROAD, TIER_NAMES, Classified, classify,  # noqa: E402
                       upgrade)
+from connectors import data_md_section  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
@@ -550,7 +551,10 @@ def write_data_md(r):
         "https://datamall.lta.gov.sg) and rerun `data/fetch.py --skip-osm`, then the pipeline.",
         "The HelloRide/Anywheel apps' data isn't published, and copying it out of the apps would break their terms.", "",
     ]
-    (ROOT / "docs" / "DATA.md").write_text("\n".join(lines))
+    doc = ROOT / "docs" / "DATA.md"
+    # pipeline/connectors.py owns the section at the end: carry it over.
+    extra = data_md_section(doc.read_text()) if doc.exists() else ""
+    doc.write_text("\n".join(lines) + ("\n" + extra if extra else ""))
 
 
 if __name__ == "__main__":

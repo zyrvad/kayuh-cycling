@@ -56,6 +56,8 @@ export interface PointMarker {
   ll: LonLat;
   kind: "start" | "end" | "via";
   label?: string;
+  /** The rider is choosing a new place for this one. */
+  active?: boolean;
 }
 
 /** Thin wrapper around MapLibre with the layers Kayuh needs. */
@@ -96,6 +98,7 @@ export class MapView {
     });
     this.map.touchPitch.disable();
     this.map.on("rotate", () => this.onBearing(this.map.getBearing()));
+    this.map.on("movestart", (e) => { if ((e as { originalEvent?: Event }).originalEvent) this.untouched = false; });
     // Only a twist of our own accord counts, and only once it passes ~20 degrees: a pinch-zoom wobbles a little.
     this.map.on("rotatestart", (e) => {
       if (!(e as { originalEvent?: Event }).originalEvent) return;
@@ -399,7 +402,7 @@ export class MapView {
     points.forEach((p, i) => {
       if (!p) return;
       const el = document.createElement("div");
-      el.className = `pin pin-${p.kind}`;
+      el.className = `pin pin-${p.kind}${p.active ? " pin-active" : ""}`;
       el.setAttribute("aria-label", p.label ?? p.kind);
       const marker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(p.ll).addTo(this.map);
       marker.on("dragend", () => {
@@ -414,6 +417,22 @@ export class MapView {
     const b = new maplibregl.LngLatBounds();
     for (const c of r.coords) b.extend(c);
     this.map.fitBounds(b as LngLatBoundsLike, { padding, duration: 600, maxZoom: 16 });
+    this.untouched = true;
+  }
+
+  /** Still showing what fitRoute() chose: the rider hasn't moved the map since. */
+  private untouched = false;
+
+  /** Fit again when the space around the map changes, unless the rider has moved the map to look at something. */
+  refitRoute(r: RouteResult, padding: maplibregl.PaddingOptions) {
+    if (this.untouched) this.fitRoute(r, padding);
+  }
+
+  /** Bring a place into the part of the map you can see (between the top and bottom panels), if it isn't there already. */
+  reveal(ll: LonLat, pad: { top: number; bottom: number }) {
+    const box = this.map.getContainer(), at = this.map.project(ll);
+    if (at.x > 24 && at.x < box.clientWidth - 24 && at.y > pad.top + 24 && at.y < box.clientHeight - pad.bottom - 24) return;
+    this.map.panBy([at.x - box.clientWidth / 2, at.y - (pad.top + box.clientHeight - pad.bottom) / 2], { duration: 400 });
   }
 
   private setPaused(p: boolean) {

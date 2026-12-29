@@ -61,6 +61,35 @@ function points(o: Obj, k: string): [number, number][] {
   });
 }
 
+const MAX_POINT_NAME = 80;
+
+/** Optional stop names, one per point. Control characters become spaces; an empty name is null. */
+function pointNames(o: Obj, count: number): (string | null)[] | null {
+  const v = o.pointNames;
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length !== count) throw new BadRequest("pointNames: expected one entry per point");
+  const names = v.map((n, i) => {
+    if (n === null) return null;
+    const t = typeof n === "string" ? n.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim() : null;
+    if (t === null || t.length > MAX_POINT_NAME) {
+      throw new BadRequest(`pointNames[${i}]: expected null or a string of at most ${MAX_POINT_NAME} chars`);
+    }
+    return t || null;
+  });
+  return names.some((n) => n !== null) ? names : null;
+}
+
+/** Stored names as sent to the app: null if there are none, or the value doesn't fit the points. */
+export function storedPointNames(raw: unknown, count: number): (string | null)[] | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) && v.length === count && v.every((n) => n === null || typeof n === "string") ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 function tierM(o: Obj): number[] {
   const v = o.tierM;
   if (!Array.isArray(v) || v.length !== 6 || !v.every((x) => typeof x === "number" && x >= 0)) {
@@ -86,11 +115,13 @@ function prefs(o: Obj): Obj {
 
 export function routeBody(v: unknown) {
   const o = obj(v);
+  const pts = points(o, "points");
   return {
     name: str(o, "name", 80),
     mode: oneOf(o, "mode", MODES),
     profile: oneOf(o, "profile", PROFILES),
-    points: points(o, "points"),
+    points: pts,
+    pointNames: pointNames(o, pts.length),
     prefs: prefs(o),
     distanceM: num(o, "distanceM", 0, 500_000),
     timeS: num(o, "timeS", 0, 100_000),

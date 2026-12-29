@@ -3,7 +3,7 @@ import type { LonLat, RouteResult } from "@kayuh/router";
 import { router, type NearbyParking } from "../routerClient.ts";
 import { api, type GroupRideSummary } from "../api.ts";
 import {
-  cap, conditions, groupCap, locate, loopKm, mapIntent, me, mode, myLocation, openGroupRide, pickIndex, points, prefs, refreshConditions, routerInfo,
+  cap, conditions, groupCap, locate, loopKm, mapIntent, me, mode, myLocation, openGroupRide, pick, place, points, prefs, refreshConditions, routerInfo,
   screen, settings, type Mode,
 } from "../state.ts";
 import { duration, km, OPERATOR_NAMES, sunset, TIER_COLORS, timeOfDay } from "../util.ts";
@@ -47,7 +47,7 @@ export function Discover({ map }: { map: MapView | null }) {
     mode.value = m;
     const startPoint = myLocation.value ? { ll: myLocation.value, label: "My location" } : null;
     points.value = m === "loop" ? [startPoint] : [startPoint, null];
-    pickIndex.value = m === "freeform" ? (startPoint ? 1 : 0) : null;
+    pick.value = null; // the first empty row is active by itself
     screen.value = "plan";
   };
 
@@ -55,6 +55,7 @@ export function Discover({ map }: { map: MapView | null }) {
     groupCap.value = null;
     mode.value = "ab";
     points.value = [myLocation.value ? { ll: myLocation.value, label: "My location" } : null, null];
+    pick.value = { kind: "set", at: 1 };
     setSearching(true);
   };
 
@@ -165,6 +166,7 @@ export function Discover({ map }: { map: MapView | null }) {
                 mode.value = "loop";
                 loopKm.value = k;
                 points.value = [{ ll: here, label: myLocation.value ? "My location" : "East Coast Park" }];
+                pick.value = null;
                 screen.value = "plan";
               }}>
                 <strong>{k} km loop</strong>
@@ -176,13 +178,11 @@ export function Discover({ map }: { map: MapView | null }) {
         </div>
       </Sheet>
       <TabBar />
-      {searching && <SearchSheet index={1} title="Where to?" onClose={() => {
-        setSearching(false);
-        if (points.value[1] || pickIndex.value === 1) {
-          if (!points.value[0] && pickIndex.value === null) pickIndex.value = 0;
-          screen.value = "plan";
-        }
-      }} />}
+      {searching && (
+        <SearchSheet title="Where to?" onPick={(p) => { place(p); setSearching(false); screen.value = "plan"; }}
+          onMap={() => { setSearching(false); screen.value = "plan"; }}
+          onClose={() => { setSearching(false); pick.value = null; }} />
+      )}
     </>
   );
 }

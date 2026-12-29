@@ -23,3 +23,11 @@ export function watchKeyboard(): void {
   vv.addEventListener("resize", update);
   vv.addEventListener("scroll", update);
 }
+
+/** Room to leave around a planned route: under the stop list, and above the panel (which is `lowered` while a row waits for a tap). */
+export function planPadding(lowered: boolean) {
+  const h = appHeight();
+  const top = Math.round(document.querySelector(".plan-top .plan-head")?.getBoundingClientRect().bottom ?? 170) + 24;
+  // On a small phone the list and the panel nearly meet: always leave the map something to fit the route in.
+  return { top: lowered ? top + 34 : top, bottom: Math.max(0, Math.min(lowered ? 190 : Math.round(h * 0.55), h - top - 60)), left: 40, right: 40 };
+}

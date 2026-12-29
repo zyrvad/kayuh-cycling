@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  classifyPoints, createContext, F_BWD, F_FWD, finishGraph, haversine, nearestNode, PCN, planAlternatives, planRoute, PoiIndex,
+  classifyPoints, createContext, cutLine, decodeLine, F_BWD, F_FWD, finishGraph, haversine, lineLength, nearestNode, orientSection, PCN, planAlternatives, planRoute, PoiIndex,
   ROAD, toGpx, type Graph, type LonLat, type Poi,
 } from "../src/index.ts";
 
@@ -165,4 +165,71 @@ test("classifyPoints gives the best tier at the nearest node, or -1 off the netw
   // One-way edge into a node counts even though adjacency can't leave by it.
   const oneWay = makeGraph([S, T, M], [[0, 1, PCN, F_FWD], [1, 2, ROAD], [2, 1, ROAD]]);
   assert.equal(classifyPoints(oneWay, [T])[0], PCN);
+});
+
+// S=0 and T=1 joined by a direct PCN and by a longer one looping north through 2, 3 and 4.
+const P: LonLat[] = [[103.8, 1.3], [103.82, 1.3], [103.8, 1.31], [103.81, 1.31], [103.82, 1.31]];
+const ladder = () => makeGraph(P, [[0, 1, PCN], [0, 2, PCN], [2, 3, PCN], [3, 4, PCN], [4, 1, PCN]]);
+const north: LonLat[] = [P[2], P[3], P[4]];
+const free = { snapToParking: false, capMinutes: null };
+
+test("a section is followed even when there is a shortcut, in either direction", () => {
+  const ctx = createContext(ladder(), new PoiIndex([]));
+  const plain = planRoute(ctx, { points: [P[0], P[1]], ...free }, "nicest");
+  assert.ok(plain.distanceM < 2300);
+  assert.equal(plain.sections, undefined);
+  assert.deepEqual(planRoute(ctx, { points: [P[0], P[1]], along: [], ...free }, "nicest"), plain);
+  const r = planRoute(ctx, { points: [P[0], P[1]], along: [{ after: 0, line: north }], ...free }, "nicest");
+  assert.ok(r.distanceM > 4300, `${r.distanceM}`);
+  assert.ok(r.sections![0].followedM > 0.99 * r.sections![0].lengthM);
+  assert.equal(r.warnings.length, 0);
+  // The wrong way round: ride out to the far end first, back along it, then on to the finish.
+  const back = planRoute(ctx, { points: [P[0], P[1]], along: [{ after: 0, line: [...north].reverse() }], ...free }, "nicest");
+  assert.ok(back.distanceM > r.distanceM + 2000);
+  // Ridden in the direction asked: the far end is reached and the near end comes after it.
+  const after = back.coords.slice(back.coords.findIndex((c) => c[0] === P[4][0] && c[1] === P[4][1]));
+  assert.ok(after.some((c) => c[0] === P[2][0] && c[1] === P[2][1]), "rides the section back westwards");
+  assert.deepEqual(orientSection([...north].reverse(), P[0], P[1]), north);
+  assert.deepEqual(orientSection(north, P[0]), north);
+});
+
+test("two sections and a stop are ridden in order", () => {
+  const ctx = createContext(ladder(), new PoiIndex([]));
+  const r = planRoute(ctx, {
+    points: [P[0], P[1], P[0]], ...free,
+    along: [{ after: 0, line: north }, { after: 1, line: [P[1], P[0]] }],
+  }, "nicest");
+  assert.deepEqual(r.sections!.map((s) => s.after), [0, 1]);
+  assert.ok(r.sections!.every((s) => s.followedM > 0.99 * s.lengthM));
+  assert.ok(Math.abs(r.distanceM - 6700) < 100, `${r.distanceM}`);
+});
+
+test("a gap in a section is bridged; a section mostly off the network is reported", () => {
+  // Two stretches of PCN joined only by a detour 300 m to the south.
+  const nodes: LonLat[] = [[103.8, 1.3], [103.805, 1.3], [103.805, 1.2973], [103.807, 1.2973], [103.807, 1.3], [103.812, 1.3]];
+  const ctx = createContext(makeGraph(nodes, [[0, 1, PCN], [1, 2, ROAD], [2, 3, ROAD], [3, 4, ROAD], [4, 5, PCN]]), new PoiIndex([]));
+  const r = planRoute(ctx, { points: [nodes[0], nodes[5]], along: [{ after: 0, line: [nodes[0], nodes[5]] }], ...free }, "nicest");
+  assert.ok(r.sections![0].followedM > 0.8 * r.sections![0].lengthM);
+  const off = planRoute(ctx, { points: [nodes[0], nodes[5]], along: [{ after: 0, line: [[103.8, 1.32], [103.81, 1.32]] }], ...free }, "nicest");
+  assert.equal(off.sections![0].followedM, 0);
+  assert.ok(off.warnings.some((w) => w.includes("left out")));
+});
+
+test("a section longer than a rental leg is split at parking without losing any of it", () => {
+  // The straight 10 km chain, ridden as one section.
+  const { nodes, g } = chain();
+  const pois = new PoiIndex([0, 6, 10, 13, 16, 20].map((n) => parking(n, nodes[n])));
+  const r = planRoute(createContext(g, pois), { points: [nodes[0], nodes[20]], capMinutes: 30, along: [{ after: 0, line: nodes }] }, "nicest");
+  assert.equal(r.legs.length, 2);
+  assert.ok(r.legs.every((l) => !l.overCap));
+  assert.ok(r.sections![0].followedM > 0.99 * r.sections![0].lengthM);
+  assert.ok(Math.abs(r.distanceM - 10000) < 50, `${r.distanceM}`);
+});
+
+test("cutLine takes the part between two distances, and decodeLine reads polylines", () => {
+  const total = lineLength(north);
+  assert.ok(Math.abs(lineLength(cutLine(north, 500, 1500)) - 1000) < 1);
+  assert.deepEqual(cutLine(north, 0, total), north);
+  assert.deepEqual(cutLine(north, 1500, 500), cutLine(north, 500, 1500).reverse());
+  assert.deepEqual(decodeLine("_p~iF~ps|U_ulLnnqC"), [[-120.2, 38.5], [-120.95, 40.7]]);
 });

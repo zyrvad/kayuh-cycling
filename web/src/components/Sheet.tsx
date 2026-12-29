@@ -15,6 +15,8 @@ export interface SheetProps {
   detents?: Detent[];
   initial?: Detent;
   onDetent?: (d: Detent) => void;
+  /** Two-state sheet only: while set, the sheet comes down so just this much (a CSS length) shows. It can still be pulled up. */
+  lower?: string;
   /** Always-visible first row below the handle; part of the drag zone (detent mode only). */
   summary?: ComponentChildren;
   children: ComponentChildren;
@@ -25,8 +27,15 @@ export function Sheet(p: SheetProps) {
 }
 
 /** The original two-state sheet: collapsed at `peek` or open at its natural height. */
-function ClassicSheet({ class: cls, peek, children }: SheetProps) {
+function ClassicSheet({ class: cls, peek, lower, children }: SheetProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const before = useRef(false);
+  useEffect(() => {
+    if (!lower) return;
+    before.current = collapsed;
+    setCollapsed(true);
+    return () => setCollapsed(before.current);
+  }, [!!lower]);
   const [dy, setDy] = useState<number | null>(null);
 
   const onDown = (e: PointerEvent) => {
@@ -54,7 +63,7 @@ function ClassicSheet({ class: cls, peek, children }: SheetProps) {
 
   const drag = dy ?? 0;
   const transform = collapsed
-    ? `translateY(calc(100% - ${peek}px + ${Math.min(0, drag)}px))`
+    ? `translateY(calc(100% - ${lower ?? `${peek}px`} + ${Math.min(0, drag)}px))`
     : `translateY(${Math.max(0, drag)}px)`;
   return (
     <div class={`${cls}${collapsed ? " collapsed" : ""}`} style={{ transform, transition: dy === null ? "transform 220ms ease" : "none" }}>

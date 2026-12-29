@@ -1,4 +1,4 @@
-import { mode, myLocation, points, results, screen, selected, groupCap, pickIndex } from "./state.ts";
+import { mode, myLocation, points, results, screen, selected, groupCap, pick } from "./state.ts";
 import type { TourStep } from "./tour.ts";
 
 export const TOUR_KEY = "kayuh.tourDone";
@@ -18,7 +18,7 @@ export function tourSteps(): TourStep[] {
     groupCap.value = null;
     mode.value = "loop";
     points.value = [{ ll: myLocation.value ?? FALLBACK, label: "My location" }];
-    pickIndex.value = null;
+    pick.value = null;
     madePlan = true;
   };
   const tidy = (done: boolean) => {
@@ -37,7 +37,7 @@ export function tourSteps(): TourStep[] {
     { sel: t("map-search"), screen: "discover", title: "Search places", text: "Look up a park, a mall or a postal code, then use it as a start or stop." },
     { sel: t("map-legend"), screen: "discover", title: "Path colours", text: "Park connectors and cycling paths show in green. Roads are the last resort." },
     { sel: t("plan-stops"), screen: "plan", before: ensurePlan, title: "Your stops", text: "Start, stops and end sit here in order. Add stops or reverse the route." },
-    { sel: t("plan-watch"), screen: "plan", title: "Send to watch", text: "Export a GPX file with parking and leg breaks for your Huawei or Amazfit watch." },
+    { sel: t("plan-share"), screen: "plan", title: "Share or send to watch", text: "Send the route to your crew, or as a GPX file for your Huawei or Amazfit watch." },
     { sel: t("ride-button"), screen: "plan", title: "Ride button", text: "Start ride gives turn by turn guidance and warns before your free minutes run out." },
     { sel: t("routes-list"), screen: "routes", title: "Saved routes", text: "Routes you save wait here. Open one to ride it again or share it." },
     { sel: t("rides-switch"), screen: "rides", title: "Activities and Training", text: "Switch between your past rides and your training load, effort and goals." },

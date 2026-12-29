@@ -163,11 +163,11 @@ input { font: inherit; }
 .tab.active { color: var(--accent); font-weight: 700; }
 
 /* ---------- plan */
-/* Stop list, map-tap hint and compass stack down from the top, so nothing overlaps however many stops there are. */
+/* More in components/stops.css. Stop list, map-tap hint and compass stack down from the top, so nothing overlaps however many stops there are. */
 .plan-top { position: absolute; left: 16px; right: 16px; top: calc(16px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 10px; z-index: 3; pointer-events: none; }
 .plan-top > * { pointer-events: auto; }
 .plan-head { padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; }
-.point-rows { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+.point-rows { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
 .point-row { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .point-label { flex: 1; text-align: left; border: 0; background: none; font-size: 15px; font-weight: 600; padding: 6px 4px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .point-label:hover { background: var(--soft); }
@@ -176,11 +176,8 @@ input { font: inherit; }
 .dot-start { border: 2.5px solid var(--accent); }
 .dot-end { background: var(--accent); }
 .dot-via { background: var(--dark); width: 8px; height: 8px; margin: 0 1px; }
-.head-actions { display: flex; flex-direction: column; gap: 6px; }
 .loop-slider { display: flex; flex-direction: column; gap: 4px; font-size: 14px; padding: 4px 4px 2px; }
 .loop-slider input, .setting input { width: 100%; accent-color: var(--accent); }
-.pick-banner { background: var(--ink); color: #FFFFFF; border-radius: 12px; padding: 10px 12px; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-.pick-banner .link-btn { color: var(--accent-light); }
 .plan-sheet { top: 46%; bottom: 0; overflow-y: auto; padding-bottom: calc(96px + var(--safe-bottom)); }
 .plan-sheet.compact { top: auto; padding-bottom: calc(24px + var(--safe-bottom)); }
 .nowrap { white-space: nowrap; }
@@ -306,7 +303,6 @@ input { font: inherit; }
 .ride-card-btn:hover { box-shadow: 0 0 0 1px var(--line-2); }
 .notes { margin: 0; font-size: 14px; color: var(--ink-2); white-space: pre-wrap; }
 .compact-stats .big { font-size: 26px; }
-.crew-cta { height: 44px; font-size: 14px; }
 .form-body { flex: 1; min-height: 0; padding: 0 16px calc(24px + max(var(--safe-bottom), var(--kb))); display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
 a.btn { text-decoration: none; color: inherit; }
 

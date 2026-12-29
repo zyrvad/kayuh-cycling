@@ -1,0 +1,68 @@
+/* styles.css loads after this file, so rules here that adjust its classes carry an extra class.
+   Stop list in the planner: a toolbar, then one row per place. */
+.plan-top .plan-head.stacked { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px 10px; }
+.head-bar { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.plan-top .head-bar .btn { padding: 0 12px; gap: 6px; white-space: nowrap; }
+.plan-top .head-bar .btn svg { width: 18px; height: 18px; }
+.head-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Three rows and a sliver of the next, more on tall phones. Always short enough to leave a strip of map above the panel. */
+.plan-top .point-rows { position: relative; flex: 0 1 auto; max-height: max(150px, calc(46vh - 184px - env(safe-area-inset-top, 0px))); scrollbar-width: none; }
+.plan-top .plan-head:not(.stacked) .point-rows { flex: 1; max-height: none; }
+.picking .plan-top .stacked .point-rows { max-height: 150px; }
+.point-rows.more-above { -webkit-mask-image: linear-gradient(transparent, #000 22px); mask-image: linear-gradient(transparent, #000 22px); }
+.point-rows.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+.point-rows.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); }
+.plan-top .point-row { flex-shrink: 0; min-height: 44px; gap: 6px; padding-left: 2px; }
+.plan-top .point-label { min-height: 44px; }
+.row-mark { width: 20px; height: 20px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-deep); }
+
+/* The active row: a search field, outlined in the accent colour. Pulses three times, then rests on the outline. */
+.point-row.active { border-radius: 12px; background: var(--soft); box-shadow: inset 0 0 0 2px var(--accent); padding-left: 10px; animation: row-in 220ms var(--ease); }
+.point-row.active::after { content: ""; position: absolute; inset: 0; border-radius: 12px; pointer-events: none; box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 5px var(--accent-light); opacity: 0; animation: row-pulse 1500ms ease-in-out 200ms 3; }
+.point-row.active .point-label:hover { background: none; }
+.point-row.active .point-label.empty { color: var(--muted); font-weight: 500; }
+@keyframes row-in { from { opacity: 0; } }
+@keyframes row-pulse { 50% { opacity: 1; } }
+
+/* Just filled in: a tick and a tint that fade back to a normal row. */
+.point-row.confirmed { animation: row-set 1800ms ease-out; }
+.point-row.confirmed .row-mark { animation: tick-in 240ms var(--ease); }
+@keyframes row-set { 0%, 60% { background: var(--accent-soft); } }
+@keyframes tick-in { from { transform: scale(0.4); opacity: 0; } }
+
+.plan-top .stops-summary { min-height: 44px; padding: 0 4px; gap: 0; justify-content: center; font-size: 15px; }
+.plan-top .summary-line { min-height: 0; gap: 6px; }
+.plan-top .summary-stops { margin: 0; padding: 0; border: 0; font-weight: 600; }
+
+/* Waiting for a tap: a hint under the list, on the map it is about. Taps go through it. */
+.map-line { display: flex; align-items: flex-start; gap: 8px; min-height: 0; pointer-events: none !important; position: relative; }
+.map-line .compass { pointer-events: auto; margin-left: auto; }
+.map-hint { display: inline-flex; align-items: center; gap: 6px; margin: 0 auto; min-height: 34px; padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--ink); color: #FFFFFF; font-size: 13px; font-weight: 600; line-height: 1.25; box-shadow: var(--shadow); animation: row-in 220ms var(--ease); }
+.map-hint svg { flex-shrink: 0; color: var(--accent-light); }
+.picking .map .maplibregl-canvas-container { cursor: crosshair; }
+.picking .map canvas { cursor: crosshair !important; }
+/* The panel is down while the map waits, so the credit follows it. */
+.screen-plan.picking .maplibregl-ctrl-bottom-right, .screen-plan.picking .maplibregl-ctrl-bottom-left { bottom: calc(172px + var(--safe-bottom)); }
+
+.pin.pin-active { box-shadow: 0 0 0 5px var(--accent-light), 0 1px 4px rgba(0, 0, 0, 0.35); }
+/* A scrolling column: never squash a button to fit. */
+.form-body > * { flex-shrink: 0; }
+.search-none { color: var(--muted); font-size: 14px; margin: 0; padding: 12px 10px; }
+
+/* Bottom bar: Save, Share, Start ride. */
+.action-bar .btn { white-space: nowrap; }
+@media (max-width: 350px) { .app .action-bar .btn { padding: 0 10px; gap: 6px; } }
+
+.list-card.watch-row { width: 100%; min-height: 60px; border: 1px solid var(--line-2); text-align: left; color: var(--ink); }
+.share-row.watch-row .list-main { gap: 2px; }
+
+@media (max-height: 640px) { .app .plan-sheet:not(.compact) { top: 50%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .point-row.active, .point-row.active::after, .point-row.confirmed .row-mark, .map-hint { animation: none; }
+  .app .plan-sheet { transition: none !important; } /* it is set inline (Sheet.tsx) */
+  /* Keep the tint for the same time, without the fade. */
+  .point-row.confirmed { animation: none; background: var(--accent-soft); }
+}
+.head-bar .icon-btn:disabled { opacity: 0.5; }

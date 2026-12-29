@@ -7,6 +7,7 @@ import type { Poi, PoiIndex, PoiKind } from "./pois.ts";
 import {
   costModel, DEFAULT_PREFS, REPARK_S, traverse, WALK_MS, type CostModel, type Prefs, type ProfileName,
 } from "./profile.ts";
+import { followedM, lineLength, matchSection } from "./sections.ts";
 
 /** Seconds kept in reserve per leg so a slow patch doesn't push you over the free ride limit. */
 export const LEG_SAFETY_S = 150;
@@ -15,6 +16,7 @@ const ALONG_ROUTE_M = 150;      // how far off the route a mid-ride parking stop
 const LEG_CHOICE_WINDOW_S = 240; // among stops this close to the furthest one, prefer amenities
 const MIN_LEG_S = 300;           // a mid-ride parking stop must be at least this far into the leg
 const FAR_PARKING_WARN_M = 300;
+const FOLLOW_WARN_SHARE = 0.8;    // warn when less of a section than this can be ridden
 
 export interface PlanContext {
   graph: Graph;
@@ -52,6 +54,25 @@ export interface PlanRequest {
    * there (not at parking), and the first leg only gets the free minutes you have left.
    */
   onBike?: { usedS: number };
+  /**
+   * Lines to ride on the way, such as sections of a park connector: after point number `after`
+   * (0 = the start), ride along `line` in the direction given, then carry on. Several with the
+   * same `after` are ridden in the order listed. See orientSection for picking a direction.
+   */
+  along?: Section[];
+}
+
+export interface Section {
+  after: number;
+  line: LonLat[];
+}
+
+export interface SectionResult {
+  after: number;
+  /** Length of the requested line, metres. */
+  lengthM: number;
+  /** How much of it the route rides, metres. */
+  followedM: number;
 }
 
 export interface Stop {
@@ -117,6 +138,8 @@ export interface RouteResult {
   steps: Step[];
   /** The via points this route was planned through (loop corners included), to replay it exactly. */
   vias: LonLat[];
+  /** One per requested section, in request order. Only present when `along` was given. */
+  sections?: SectionResult[];
 }
 
 export class PlanError extends Error {}
@@ -156,14 +179,55 @@ function pointStop(ctx: PlanContext, ll: LonLat, kind: Stop["kind"]): { node: nu
 
 // ------------------------------------------------------------ path helpers
 
-function routeThrough(ctx: PlanContext, nodes: number[], cm: CostModel): Step[] {
+/** A node the route must pass, in order: one of your points, or a piece of a section. */
+interface Via {
+  node: number;
+  /** Costs for getting here, if not the profile's own. */
+  cm?: CostModel;
+  /** An already matched path ending here, used as it is when we arrive at its start. */
+  path?: { from: number; steps: Step[] };
+}
+
+/** Route from `from` through the vias to `to`; `ends[i]` is the number of steps when via i is reached. */
+function routeThrough(ctx: PlanContext, from: number, vias: Via[], to: number, cm: CostModel, toCm = cm) {
   const steps: Step[] = [];
-  for (let i = 0; i + 1 < nodes.length; i++) {
-    const r = ctx.searcher.route(nodes[i], nodes[i + 1], cm);
+  const ends: number[] = [];
+  let at = from;
+  const ride = (node: number, costs: CostModel) => {
+    const r = ctx.searcher.route(at, node, costs);
     if (!r) throw new PlanError("No rideable connection between these points.");
-    steps.push(...r.steps);
+    for (const s of r.steps) steps.push(s);
+    at = node;
+  };
+  for (const v of vias) {
+    if (v.path && v.path.from === at) {
+      for (const s of v.path.steps) steps.push(s);
+      at = v.node;
+    } else ride(v.node, v.cm ?? cm);
+    ends.push(steps.length);
   }
-  return steps;
+  ride(to, toCm);
+  return { steps, ends };
+}
+
+/** The request's points and sections as one ordered list of vias. */
+function buildVias(ctx: PlanContext, req: PlanRequest, cm: CostModel, warnings: string[]): Via[] {
+  const vias: Via[] = [];
+  const lastLeg = req.points.length - 2;
+  for (let i = 0; i <= lastLeg; i++) {
+    if (i > 0) vias.push({ node: pointStop(ctx, req.points[i], "via").node });
+    for (const sec of req.along ?? []) {
+      if (Math.min(lastLeg, Math.max(0, sec.after)) !== i) continue;
+      const match = matchSection(ctx.graph, ctx.searcher, sec.line, cm);
+      if (!match) {
+        warnings.push("A chosen section has no rideable path near it, so it was left out.");
+        continue;
+      }
+      vias.push({ node: match.start });
+      for (const c of match.chunks) vias.push({ node: c.to, cm: match.cm, path: { from: c.from, steps: c.steps } });
+    }
+  }
+  return vias;
 }
 
 const stepEnd = (g: Graph, s: Step) => (s.backward ? g.edgeFrom[s.edge] : g.edgeTo[s.edge]);
@@ -246,7 +310,7 @@ export function planRoute(ctx: PlanContext, req: PlanRequest, profile: ProfileNa
     : (snap && parkingStop(ctx, last, "end")) || pointStop(ctx, last, "end");
   if (snap && !onBike && !start.stop.parking) warnings.push(`No legal bike parking within ${PARKING_SEARCH_M} m of your start.`);
   if (snap && !end.stop.parking) warnings.push(`No legal bike parking within ${PARKING_SEARCH_M} m of your destination: you may be fined for parking there.`);
-  let vias = req.points.slice(1, -1).map((p) => pointStop(ctx, p, "via"));
+  let vias = buildVias(ctx, req, cm, warnings);
 
   for (const s of [start.stop, end.stop]) {
     if (s.parking && (s.walkM ?? 0) > FAR_PARKING_WARN_M) {
@@ -261,8 +325,7 @@ export function planRoute(ctx: PlanContext, req: PlanRequest, profile: ProfileNa
     // Mid-ride, the leg you're on has already used some of its free minutes (keep at least one to find parking).
     const cap = guard === 0 && onBike ? Math.max(60, fullCap - onBike.usedS) : fullCap;
     const budget = Math.max(cap / 2, cap - LEG_SAFETY_S);
-    const nodes = [cur.node, ...vias.map((v) => v.node), end.node];
-    const steps = routeThrough(ctx, nodes, cm);
+    const { steps, ends } = routeThrough(ctx, cur.node, vias, end.node, cm);
     const times = timeline(g, steps, prefs);
     const total = times.length ? times[times.length - 1] : 0;
     // The last leg may use most of the safety margin: an extra stop to save one minute isn't worth it.
@@ -281,14 +344,19 @@ export function planRoute(ctx: PlanContext, req: PlanRequest, profile: ProfileNa
     let chosen: { pick: ParkCandidate; leg: Step[]; legTime: number; reached: number } | null = null;
     const tryStop = (pick: ParkCandidate) => {
       // Vias reached before the stop are part of this leg.
-      const reached = viasReached(g, steps, vias.map((v) => v.node), pick.stepIndex);
-      const leg = routeThrough(ctx, [cur.node, ...vias.slice(0, reached).map((v) => v.node), pick.poi.node], cm);
-      return { pick, leg, legTime: timeline(g, leg, prefs).at(-1) ?? 0, reached };
+      let reached = 0;
+      while (reached < ends.length && ends[reached] <= pick.stepIndex + 1) reached++;
+      // Part-way along a section, keep to it until as near the parking as we can.
+      const toCm = vias[reached]?.path ? vias[reached].cm : cm;
+      const leg = routeThrough(ctx, cur.node, vias.slice(0, reached), pick.poi.node, cm, toCm).steps;
+      // Your own points count as progress; the pieces of a section do not.
+      const passed = vias.slice(0, reached).filter((v) => !v.path).length;
+      return { pick, leg, legTime: timeline(g, leg, prefs).at(-1) ?? 0, reached, passed };
     };
     for (const pick of ranked.slice(0, MAX_STOP_TRIES)) {
       const t = tryStop(pick);
       // The real leg must also make progress (the through-route can pass a stop that is, by road, right behind us).
-      if (t.legTime <= cap && (t.legTime >= minLegS || t.reached > 0)) { chosen = t; break; }
+      if (t.legTime <= cap && (t.legTime >= minLegS || t.passed > 0)) { chosen = t; break; }
     }
     if (!chosen) {
       const after = firstParkingAfter(ctx, steps, times, cap, prefs, cur.node);
@@ -311,15 +379,18 @@ export function planRoute(ctx: PlanContext, req: PlanRequest, profile: ProfileNa
     cur = { node: parkNode, stop: parkStop };
   }
 
-  return { ...assemble(ctx, profile, prefs, legSteps, warnings), vias: req.points.slice(1, -1) };
-}
-
-function viasReached(g: Graph, steps: Step[], viaNodes: number[], uptoStep: number): number {
-  let reached = 0;
-  for (let i = 0; i <= uptoStep && reached < viaNodes.length; i++) {
-    if (stepEnd(g, steps[i]) === viaNodes[reached]) reached++;
+  const result: RouteResult = { ...assemble(ctx, profile, prefs, legSteps, warnings), vias: req.points.slice(1, -1) };
+  if (req.along?.length) {
+    result.sections = req.along.map(({ after, line }) => {
+      const lengthM = lineLength(line);
+      const ridden = line.length > 1 ? followedM(line, result.coords) : 0;
+      if (ridden < FOLLOW_WARN_SHARE * lengthM) {
+        warnings.push(`Only ${(ridden / 1000).toFixed(1)} of ${(lengthM / 1000).toFixed(1)} km of a chosen section can be ridden.`);
+      }
+      return { after, lengthM, followedM: ridden };
+    });
   }
-  return reached;
+  return result;
 }
 
 function assemble(

@@ -59,7 +59,10 @@ export interface Conditions {
 }
 export interface SavedRoute {
   id: string; name: string; mode: "ab" | "loop" | "explore" | "freeform"; profile: "nicest" | "balanced" | "direct";
-  points: LonLat[]; prefs: Prefs; distanceM: number; timeS: number; tierM: number[]; legs: number;
+  points: LonLat[];
+  /** One per point; null where nobody named it. Missing on routes saved before names were kept. */
+  pointNames?: (string | null)[] | null;
+  prefs: Prefs; distanceM: number; timeS: number; tierM: number[]; legs: number;
   polyline: string; shareToken: string | null; updatedAt: string;
 }
 export type NewRoute = Omit<SavedRoute, "id" | "shareToken" | "updatedAt">;
@@ -125,21 +128,21 @@ export interface CrewRide {
   stats?: RideStats | null; avatar?: string | null;
 }
 export interface CrewRoute {
-  id: string; name: string; mode: SavedRoute["mode"]; profile: SavedRoute["profile"]; points: LonLat[]; prefs: Prefs;
+  id: string; name: string; mode: SavedRoute["mode"]; profile: SavedRoute["profile"]; points: LonLat[]; pointNames?: SavedRoute["pointNames"]; prefs: Prefs;
   distanceM: number; timeS: number; tierM: number[]; legs: number; polyline: string;
   note: string | null; sharedAt: string; sharedBy: string; mine: boolean; canRemove: boolean;
 }
 export interface GroupRideDetail {
   id: string; crewId: string; crewName: string; title: string; startsAt: string; notes: string | null;
   meet: { name: string; lon: number; lat: number };
-  route: { name: string; points: LonLat[]; prefs: Prefs; distanceM: number; timeS: number; tierM: number[]; legs: number; polyline: string };
+  route: { name: string; points: LonLat[]; pointNames?: SavedRoute["pointNames"]; prefs: Prefs; distanceM: number; timeS: number; tierM: number[]; legs: number; polyline: string };
   people: { id: string; name: string; operator: Me["operator"]; capMinutes: number; status: RsvpStatus | null; me: boolean; avatar: string | null }[];
   strictestCapMinutes: number | null;
   canDelete: boolean;
 }
 export interface NewGroupRide {
   title: string; startsAt: string; notes?: string; meet: { lon: number; lat: number; name: string };
-  route: { name: string; profile: string; points: LonLat[]; prefs: Prefs; distanceM: number; timeS: number; tierM: number[]; legs: number; polyline: string };
+  route: { name: string; profile: string; points: LonLat[]; pointNames?: SavedRoute["pointNames"]; prefs: Prefs; distanceM: number; timeS: number; tierM: number[]; legs: number; polyline: string };
 }
 
 export const api = {

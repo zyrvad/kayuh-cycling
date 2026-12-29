@@ -4,6 +4,7 @@ import {
   classifyPoints, createContext, haversine, parseGraph, parkingName, planAlternatives, planLoops, PoiIndex, toGpx,
   type LoopRequest, type PlanContext, type PlanRequest, type Poi,
 } from "@kayuh/router";
+import { waysNear } from "./nearby.ts";
 
 export type WorkerRequest =
   | { type: "plan"; req: PlanRequest }
@@ -11,6 +12,7 @@ export type WorkerRequest =
   | { type: "gpx"; route: Parameters<typeof toGpx>[0]; name: string }
   | { type: "parkingNear"; lon: number; lat: number; radiusM: number }
   | { type: "pois" }
+  | { type: "waysNear"; lon: number; lat: number }
   | { type: "classify"; coords: [number, number][] }
   | { type: "parkingNearRoute"; coords: [number, number][]; radiusM: number };
 
@@ -76,6 +78,8 @@ function handle(msg: WorkerRequest): unknown {
       return c.pois.near(msg.lon, msg.lat, msg.radiusM, "parking").map(({ poi, dist }) => ({ ...poi, name: parkingName(poi), dist: Math.round(dist) }));
     case "pois":
       return pois;
+    case "waysNear":
+      return waysNear(c.graph, msg.lon, msg.lat);
     case "classify":
       return classifyPoints(c.graph, msg.coords);
     case "parkingNearRoute": {

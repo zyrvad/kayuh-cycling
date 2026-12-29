@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, devEmail, type CrewDetail, type CrewRide, type CrewRoute, type CrewSummary, type GroupRideDetail, type GroupRideSummary, type RsvpStatus } from "../api.ts";
 import {
-  crewView, groupCap, me, mode, openCrew, openGroupRide, openRide, points, refreshMe, savedRouteId, screen, sharedName, showToast,
+  crewView, me, openCrew, openGroupRide, openRide, refreshMe, savedRouteId, screen, sharedName, showToast,
 } from "../state.ts";
 import { decodePolyline, duration, km, OPERATOR_NAMES } from "../util.ts";
 import type { MapView } from "../map.ts";
@@ -12,7 +12,7 @@ import { crewSegment, Feed } from "./Feed.tsx";
 import { Back, Gear, Share, Trash } from "./Icons.tsx";
 import "./route-card.css";
 import "./crew.css";
-import { openSaved } from "./Tabs.tsx";
+import { openGroupRoute, openSaved } from "../savedRoutes.ts";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-SG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -220,7 +220,7 @@ function CrewPage({ id }: { id: string }) {
 
           <section class="stack-8">
             <h2 class="section-title">Shared routes</h2>
-            {routes.length === 0 && <p class="muted small">Plan a route, then tap <strong>Share with your crew</strong>. Saved routes have a share button too.</p>}
+            {routes.length === 0 && <p class="muted small">Plan a route, then tap <strong>Share</strong>. Saved routes have a share button too.</p>}
             <ul class="list">
               {routes.map((r) => (
                 <li key={r.id} class="list-card">
@@ -314,15 +314,7 @@ function GroupRidePage({ id, map }: { id: string; map: MapView | null }) {
   const mine = ride?.people.find((p) => p.me)?.status ?? null;
 
   const openRoute = () => {
-    if (!ride) return;
-    mode.value = "ab";
-    points.value = ride.route.points.map((ll, i) => ({
-      ll, label: i === 0 ? ride.meet.name : i === ride.route.points.length - 1 ? "Finish" : `Stop ${i}`,
-    }));
-    groupCap.value = ride.strictestCapMinutes;
-    sharedName.value = ride.title;
-    savedRouteId.value = null;
-    screen.value = "plan";
+    if (ride) openGroupRoute(ride);
   };
 
   // Preview the planned route as a 3D flyover before the ride.

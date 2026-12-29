@@ -14,7 +14,7 @@ import { Flyover } from "./Flyover.tsx";
 import { ImportRide, AddWatchFile } from "./ImportRide.tsx";
 import { AddHeartRate } from "./HeartRateShortcut.tsx";
 import { MatchedRides, RideHealth } from "./RideHealth.tsx";
-import { openSaved } from "./Tabs.tsx";
+import { openSaved } from "../savedRoutes.ts";
 import { RouteCard } from "./RouteCard.tsx";
 import { Training, trainingOn } from "./Training.tsx";
 import "./feed.css";

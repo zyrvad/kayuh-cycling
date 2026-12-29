@@ -78,3 +78,25 @@ test("calendar files can't be injected through ride titles", async () => {
   const lines = ics.split("\r\n");
   assert.ok(!lines.some((l) => l.startsWith("ATTENDEE") || l.startsWith("X-INJECTED")), ics);
 });
+
+test("behind Access, every non-public route refuses signed-out requests, line breaks in the path included", async () => {
+  const env: Env = { DB: testDb(), ACCESS_TEAM_DOMAIN: "x.cloudflareaccess.com", ACCESS_AUD: "aud", DEV_AUTH: "1" };
+  const isPublic = (p: string) => ["/api/health", "/api/conditions", "/api/share/:token", "/api/hr/:token"].includes(p);
+  const routes = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/") && !isPublic(r.path));
+  assert.ok(routes.length > 20 && routes.some((r) => r.path === "/api/search"));
+  const open: string[] = [];
+  const check = async (method: string, path: string) => {
+    const headers = { "Content-Type": "application/json", "X-Kayuh-Device": DEVICE, "X-Dev-Email": "evil@example.com" };
+    const res = await req(env, method, path, headers, method === "GET" || method === "DELETE" ? undefined : {});
+    if (res.status !== 401) open.push(`${method} ${path} -> ${res.status}`);
+  };
+  for (const { method, path } of routes) {
+    await check(method, path.replace(/:\w+/g, "abc"));
+    for (const br of ["%0A", "%0D", "%E2%80%A8", "%E2%80%A9"]) {
+      // Inside each parameter in turn, and at the end of the path.
+      await check(method, path.replace(/:\w+/g, `a${br}b`));
+      await check(method, path.replace(/:\w+/g, "abc") + br);
+    }
+  }
+  assert.deepEqual(open, []);
+});

@@ -11,6 +11,7 @@ export const Search = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><circl
 export const Back = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M15 5l-7 7 7 7" /></svg>;
 export const Plus = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M12 5v14M5 12h14" /></svg>;
 export const Close = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M6 6l12 12M18 6L6 18" /></svg>;
+export const Check = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 export const Swap = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" /></svg>;
 export const Layers = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" /></svg>;
 export const Locate = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M21 3L3 10.5l7.5 3 3 7.5L21 3z" /></svg>;
