@@ -197,7 +197,7 @@ function CrewPage({ id }: { id: string }) {
   const invite = crew ? `${location.origin}/join/${crew.inviteCode}` : "";
 
   return (
-    <Page title={crew?.name ?? "Crew"} actions={crew ? <button class="icon-btn" aria-label="Crew settings" onClick={() => setMenu(true)}><Gear size={20} /></button> : undefined}>
+    <Page title={crew?.name ?? "Crew"} actions={crew ? <button class="icon-btn raised" aria-label="Crew settings" onClick={() => setMenu(true)}><Gear /></button> : undefined}>
       <button class="link-btn back-link" onClick={() => { crewSegment.value = "crews"; crewView.value = { kind: "list" }; }}><Back size={16} /> All crews</button>
       {error && <div class="banner warn">{error}</div>}
       {crew && (

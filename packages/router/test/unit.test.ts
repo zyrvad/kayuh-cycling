@@ -248,3 +248,16 @@ test("cutLine takes the part between two distances, and decodeLine reads polylin
   assert.deepEqual(cutLine(north, 1500, 500), cutLine(north, 500, 1500).reverse());
   assert.deepEqual(decodeLine("_p~iF~ps|U_ulLnnqC"), [[-120.2, 38.5], [-120.95, 40.7]]);
 });
+
+test("parkAt ends a leg at the chosen parking, then carries on", () => {
+  const P: LonLat[] = [[103.8, 1.3], [103.81, 1.3], [103.82, 1.3]];
+  const ctx = createContext(makeGraph(P, [[0, 1, PCN], [1, 2, PCN]]), new PoiIndex([parking(1, P[1])]));
+  const req = { points: [P[0], P[1], P[2]], capMinutes: 30, onBike: { usedS: 600 } };
+  assert.equal(planRoute(ctx, req, "nicest").legs.length, 1);
+  const r = planRoute(ctx, { ...req, parkAt: 1 }, "nicest");
+  assert.equal(r.legs.length, 2);
+  assert.equal(r.legs[0].to.kind, "park");
+  assert.ok(haversine(r.legs[0].to.lon, r.legs[0].to.lat, ...P[1]) < 5);
+  assert.ok(Math.abs(r.distanceM - haversine(...P[0], ...P[2])) < 5);
+  assert.throws(() => planRoute(ctx, { points: [P[0], [103.815, 1.3], P[2]], parkAt: 1 }, "nicest"), /legal bike parking/);
+});

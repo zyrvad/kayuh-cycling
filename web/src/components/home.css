@@ -29,3 +29,22 @@
 .home-row .thumb { width: 56px; height: 56px; flex-shrink: 0; border-radius: 12px; background: var(--ground); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .home-row .thumb svg { width: 100%; height: 100%; }
 .home-last-skel { aspect-ratio: 2.4 / 1; border-radius: var(--r-card); background: var(--line); opacity: 0.5; }
+
+/* Unfinished trip (Trips.tsx) and rides waiting on this phone (UnsavedRides.tsx, also on Rides) */
+.trip-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line); }
+/* One main button on the screen: Continue, while there is a trip to continue. */
+.trip-card ~ .home-actions .home-action.primary { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.trip-tag { font-size: 13px; font-weight: 700; color: var(--accent-deep); }
+.trip-name { font-size: 18px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trip-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.trip-bar span { display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--accent); }
+.trip-meta { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; font-size: 14px; color: var(--muted); }
+.trip-meta b { font-size: 15px; font-weight: 600; color: var(--ink); }
+.trip-card .btn.tertiary { margin: 0 0 -8px; }
+.ride-sheet .btn.trip-go { width: auto; height: 48px; font-size: 15px; padding: 0 14px; }
+.unsaved { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: var(--r-card); background: var(--warm-soft); color: var(--warm-ink); }
+.unsaved > svg { flex-shrink: 0; }
+.unsaved .txt { flex: 1; min-width: 0; min-height: 48px; padding: 0; border: 0; background: none; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 1px; color: var(--ink); }
+.unsaved .txt b { font-size: 15px; font-weight: 700; }
+.unsaved .txt span { font-size: 13px; color: var(--ink-2); }
+.unsaved .btn { height: 48px; padding: 0 12px; flex-shrink: 0; }

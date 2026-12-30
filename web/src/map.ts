@@ -4,6 +4,7 @@ import type { GeoJSONSource, LngLatBoundsLike } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { angleDiff } from "./heading.ts";
+import { deliberateTwist, RideCamera } from "./rideCamera.ts";
 import { TIER_COLORS, TIER_LABELS } from "./util.ts";
 
 // MapLibre 6 looks for its tile worker next to its own module, which bundling moves. Point it at the copy Vite ships.
@@ -20,11 +21,6 @@ const INK = "#1D2A23";
 const PARKING_CLUSTER_MAX_ZOOM = 16;
 /** Route parking appears from this zoom. */
 const PARKING_MINZOOM = 12;
-
-/** Following resumes this long after the last finger leaves the map. */
-const FOLLOW_RESUME_MS = 8000;
-/** A twist smaller than this within one gesture (e.g. while pinch-zooming) isn't "the rider rotated the map". */
-const USER_ROTATE_DEG = 20;
 
 const empty = (): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features: [] });
 
@@ -67,20 +63,15 @@ export class MapView {
   private markers: maplibregl.Marker[] = [];
   /** Pointers (fingers, mouse button) currently down on the map. */
   private pointers = new Set<number>();
-  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
-  private followPaused = false;
-  /** Bearing when the current user twist began, or null when not twisting. */
-  private twistFrom: number | null = null;
-  private twistFired = false;
+  /** Owns the camera while riding: following, heading-up and Re-centre. */
+  readonly camera: RideCamera;
+  /** Bearing and zoom when the current touch began. */
+  private gesture = { bearing: 0, zoom: 0 };
   /** Return true when the tap was used (e.g. to place a point), so the map does nothing else with it. */
   onTap: (ll: LonLat) => boolean | void = () => {};
   onDragPoint: (index: number, ll: LonLat) => void = () => {};
   /** The map's bearing (degrees clockwise from north) whenever it changes. */
   onBearing: (deg: number) => void = () => {};
-  /** The rider twisted the map themselves (not an animation of ours). */
-  onUserRotate: () => void = () => {};
-  /** Following is paused (a finger is on the map, or it was touched in the last few seconds) or resumed. */
-  onFollowPause: (paused: boolean) => void = () => {};
 
   constructor(container: HTMLElement) {
     this.map = new maplibregl.Map({
@@ -99,33 +90,27 @@ export class MapView {
     this.map.touchPitch.disable();
     this.map.on("rotate", () => this.onBearing(this.map.getBearing()));
     this.map.on("movestart", (e) => { if ((e as { originalEvent?: Event }).originalEvent) this.untouched = false; });
-    // Only a twist of our own accord counts, and only once it passes ~20 degrees: a pinch-zoom wobbles a little.
-    this.map.on("rotatestart", (e) => {
-      if (!(e as { originalEvent?: Event }).originalEvent) return;
-      this.twistFrom = this.map.getBearing();
-      this.twistFired = false;
-    });
-    this.map.on("rotate", (e) => {
-      if (this.twistFrom === null || this.twistFired || !(e as { originalEvent?: Event }).originalEvent) return;
-      if (Math.abs(angleDiff(this.twistFrom, this.map.getBearing())) > USER_ROTATE_DEG) {
-        this.twistFired = true;
-        this.onUserRotate();
-      }
-    });
-    this.map.on("rotateend", () => { this.twistFrom = null; });
+    this.camera = new RideCamera(this.map);
+    document.addEventListener("visibilitychange", () => this.camera.wake());
     // While a finger is on the map, following the rider must not yank it away mid-gesture. Counted from raw pointer
     // events: MapLibre's own end events can arrive without an originalEvent (after inertia, or when a camera move
     // interrupts a gesture), which left a start/end counter stuck above zero.
-    const down = (e: PointerEvent) => { this.pointers.add(e.pointerId); this.setPaused(true); };
+    const down = (e: PointerEvent) => {
+      if (this.pointers.size === 0) this.gesture = { bearing: this.map.getBearing(), zoom: this.map.getZoom() };
+      this.pointers.add(e.pointerId);
+      this.camera.explore();
+    };
     const up = (e: PointerEvent) => {
-      if (!this.pointers.delete(e.pointerId)) return;
-      if (this.pointers.size === 0) { this.twistFrom = null; this.armResume(); }
+      if (!this.pointers.delete(e.pointerId) || this.pointers.size > 0) return;
+      // Judged over the whole gesture: a pinch-zoom wobbles the bearing a little.
+      if (deliberateTwist(angleDiff(this.gesture.bearing, this.map.getBearing()), this.map.getZoom() - this.gesture.zoom)) this.camera.userRotated();
+      this.camera.release();
     };
     container.addEventListener("pointerdown", down, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", up, true);
     // Mouse wheel zoom has no pointer-down: treat it as a touch that ends at once.
-    container.addEventListener("wheel", () => { this.setPaused(true); if (this.pointers.size === 0) this.armResume(); }, { passive: true });
+    container.addEventListener("wheel", () => { this.camera.explore(); if (this.pointers.size === 0) this.camera.release(); }, { passive: true });
     this.loaded = new Promise((resolve) => this.map.on("load", () => {
       this.addLayers();
       // Keep the attribution as a small (i) button instead of a banner over the map.
@@ -448,6 +433,21 @@ export class MapView {
     });
   }
 
+  private spots: maplibregl.Marker[] = [];
+
+  /** Numbered parking spots to choose from while riding (same numbers as the list). Empty clears them. */
+  setSpots(spots: LonLat[], onPick: (i: number) => void = () => {}) {
+    for (const m of this.spots) m.remove();
+    this.spots = spots.map((ll, i) => {
+      const el = document.createElement("button");
+      el.className = "spot-pin";
+      el.textContent = String(i + 1);
+      el.setAttribute("aria-label", `Parking spot ${i + 1}`);
+      el.addEventListener("click", (e) => { e.stopPropagation(); onPick(i); });
+      return new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(this.map);
+    });
+  }
+
   fitRoute(r: RouteResult, padding: maplibregl.PaddingOptions) {
     const b = new maplibregl.LngLatBounds();
     for (const c of r.coords) b.extend(c);
@@ -470,31 +470,24 @@ export class MapView {
     this.map.panBy([at.x - box.clientWidth / 2, at.y - (pad.top + box.clientHeight - pad.bottom) / 2], { duration: 400 });
   }
 
-  private setPaused(p: boolean) {
-    if (p && this.resumeTimer) { clearTimeout(this.resumeTimer); this.resumeTimer = null; }
-    if (this.followPaused === p) return;
-    this.followPaused = p;
-    this.onFollowPause(p);
-  }
-
-  private armResume() {
-    if (this.resumeTimer) clearTimeout(this.resumeTimer);
-    this.resumeTimer = setTimeout(() => { this.resumeTimer = null; this.setPaused(false); }, FOLLOW_RESUME_MS);
-  }
-
   /** Follow again now (the Re-centre button), without waiting out the timer. */
-  resumeFollow() {
+  recentre() {
     this.pointers.clear();
-    if (this.resumeTimer) { clearTimeout(this.resumeTimer); this.resumeTimer = null; }
-    this.setPaused(false);
+    this.camera.recentre();
   }
 
-  /** Keep the rider centred. Without a bearing the map keeps whatever rotation it has. */
-  follow(ll: LonLat, bearing?: number) {
-    if (this.followPaused) return;
-    this.map.easeTo({ center: ll, zoom: Math.max(this.map.getZoom(), 16), bearing: bearing ?? this.map.getBearing(), duration: 800 });
+  /** Keep the rider centred. The map keeps its rotation unless the camera has been given a heading. */
+  follow(ll: LonLat) {
+    this.camera.follow(ll);
   }
 
+  /** The ride is over: stop following. */
+  endFollow() {
+    this.pointers.clear();
+    this.camera.end();
+  }
+
+  /** Not for use during a ride: the camera owns the map then. */
   rotateTo(bearing: number, duration = 300) {
     this.map.rotateTo(bearing, { duration });
   }

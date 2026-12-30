@@ -5,6 +5,7 @@ import { router } from "./routerClient.ts";
 import { encodePolyline, THEMES } from "./util.ts";
 import { needsUndoReset, saveActiveRide, type ActiveRide } from "./activeRide.ts";
 import { requestCompass } from "./heading.ts";
+import { sendQueuedRides } from "./rideSave.ts";
 import {
   activeTarget, fill, insertSection, moveRow, newKey, removeAt, removeSectionAt, reverseList, settle, type PlanPoint, type PlanPoints, type PlanSection, type Target,
 } from "./stops.ts";
@@ -111,6 +112,17 @@ export const me = signal<Me | null>(null);
 
 export function refreshMe() {
   return api.me().then((m) => (me.value = m)).catch(() => (me.value = null));
+}
+
+/** Goes up when rides waiting on this phone were sent or changed, so lists showing them refresh. */
+export const ridesChanged = signal(0);
+
+/** Send the rides waiting on this phone, and tell the screens. */
+export async function sendRides(force = false) {
+  const r = await sendQueuedRides({ force });
+  ridesChanged.value++;
+  if (r.saved.length) refreshPace();
+  return r;
 }
 
 /** What the Crew tab is showing. */
@@ -378,6 +390,8 @@ effect(() => {
   const pr = prefs.value;
   const capMin = cap.value;
   const seq = ++planSeq;
+  // A ride has its own route in `results`. A new pace arriving mid-ride must not wipe it off the map.
+  if (screen.peek() === "ride") return void (planning.value = false);
   const ready = m === "loop" ? !!pts[0] : pts.every(Boolean) && pts.length >= 2;
   if (!ready) {
     results.value = [];
@@ -436,16 +450,30 @@ export function buildActiveRide(r: RouteResult): Omit<ActiveRide, "savedAt"> {
   const pts = points.value.filter(Boolean).map((p) => p!.ll);
   const end = mode.value === "loop" ? pts[0] : pts[pts.length - 1];
   const now = Date.now();
+  const stopNames = points.value.flatMap((p) => (p && p.label !== UNNAMED ? [{ ll: p.ll, name: p.label }] : []));
   return {
+    stopNames, sPerM: r.timeS / Math.max(1, r.distanceM),
     route: r, name: routeName().slice(0, 80), routeId: savedRouteId.value, capMinutes: cap.value,
     startedAt: now, legIndex: 0, legStart: now, legsDone: 0, targets: [...r.vias, end ?? r.coords[r.coords.length - 1]],
     sections: routeSections.value.map(({ after, name, line }) => ({ after, name, line })), idx: 0, track: null,
   };
 }
 
+/** The ride just started, for when storage is full and it couldn't be saved. */
+let started: ActiveRide | null = null;
+export const startedRide = () => started;
+
 export function startRide(r: RouteResult) {
   pick.value = null;
-  saveActiveRide(buildActiveRide(r));
+  beginRide(buildActiveRide(r));
+}
+
+/** Open the ride screen with this ride: a new one, or the next part of an unfinished trip. */
+export function beginRide(ride: Omit<ActiveRide, "savedAt">) {
+  started = { ...ride, savedAt: Date.now() };
+  saveActiveRide(ride);
+  results.value = [ride.route];
+  selected.value = 0;
   const compass = requestCompass();
   if (!needsUndoReset()) return void (screen.value = "ride");
   // Clear iPhone's typing history (see activeRide.ts); the ride picks up again after the reload.

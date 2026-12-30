@@ -58,6 +58,15 @@ test("upload needs no identity; valid lines are kept, bad and out-of-window ones
   assert.deepEqual(pending.map((p: any) => p.bpm), [100, 120, 131, 140]);
 });
 
+test("a paused ride's window runs to its last recorded point, pauses included", async () => {
+  // 15 min of riding with an hour's pause in the middle.
+  id = (await call("POST", "/api/rides", { as: ALICE, body: { ...ride, track: { v: 1, p: LINE, t: [0, 450, 4050] } } })).json.id;
+  const t = await mint();
+  assert.equal(t.end, "2026-11-01T08:15:00.000Z");
+  const up = await call("POST", `/api/hr/${t.token}`, { body: { samples: [line(4400, 125), line(4500 + 601, 125)].join("\n") } });
+  assert.equal(up.json.accepted, 1);
+});
+
 test("list form is accepted too", async () => {
   const t = await mint();
   const up = await call("POST", `/api/hr/${t.token}`, { body: { samples: [{ t: line(0, 1).split(",")[0], bpm: 120 }, { t: "nope", bpm: 120 }] } });

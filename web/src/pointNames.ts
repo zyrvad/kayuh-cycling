@@ -16,6 +16,9 @@ export const isGeneric = (label: string) => !label.trim() || GENERIC.test(label.
 export const toPointNames = (labels: (string | null | undefined)[]): (string | null)[] =>
   labels.map((l) => (l && !isGeneric(l) ? l.trim().slice(0, MAX_NAME) : null));
 
+/** "HDB rack · S821302 (sheltered)" → "HDB rack (sheltered)": rack codes mean nothing to a rider. */
+export const parkingLabel = (name: string) => name.replace(/\s*·\s*S?\d+([_-]\w+)?(?=\s*\(|$)/, "").trim();
+
 const same = (a: LonLat, b: LonLat) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
 
 /**

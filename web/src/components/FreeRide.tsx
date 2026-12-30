@@ -44,7 +44,7 @@ export function FreeRide({ map }: { map: MapView | null }) {
   useEffect(() => {
     map?.setDone([]);
     map?.setPoints([]);
-    return () => { map?.setDone([]); map?.setMe(null); };
+    return () => { map?.endFollow(); map?.setDone([]); map?.setMe(null); };
   }, [map]);
 
   // Location: always watch (shows you on the map before Start), record only while riding.

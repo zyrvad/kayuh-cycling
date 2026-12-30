@@ -10,7 +10,7 @@ import type { RideSection } from "./rideSections.ts";
 import type { TrackJson } from "./track.ts";
 
 const KEY = "kayuh.activeRide";
-/** A ride left open longer than this is treated as abandoned. */
+/** A ride left open longer than this is "still open": the screen asks what to do with it. */
 const STALE_MS = 14 * 3600_000;
 
 export interface ActiveRide {
@@ -32,17 +32,42 @@ export interface ActiveRide {
   idx?: number;
   track: TrackJson | null;
   savedAt: number;
+  // Everything below is missing on rides started before it existed.
+  /** Time spent in finished pauses, ms. */
+  pausedMs?: number;
+  /** When the current pause began (null or missing: riding). */
+  pausedAt?: number | null;
+  /** The next recorded sample follows a pause (see TrackRecorder.gap). */
+  gapPending?: boolean;
+  /** A parking spot the rider chose, still ahead. */
+  spot?: LonLat | null;
+  /** Names of places the ride goes to, where known. */
+  stopNames?: { ll: LonLat; name: string }[];
+  /** The model's seconds per metre for the plan the ride started with (pace learning). */
+  sPerM?: number;
+  /** The unfinished trip this ride continues, which part of it this is, and metres ridden in earlier parts. */
+  tripId?: string;
+  part?: number;
+  priorDoneM?: number;
+  /** What was left of the plan when the rider turned off to the MRT, so "Finish later" still keeps it. */
+  kept?: { targets: LonLat[]; sections: RideSection[]; leftM: number };
 }
 
 export function loadActiveRide(): ActiveRide | null {
   try {
     const a = JSON.parse(localStorage.getItem(KEY) ?? "null") as ActiveRide | null;
-    if (!a || Date.now() - a.savedAt > STALE_MS || !a.route?.coords?.length) return null;
+    if (!a || typeof a.startedAt !== "number" || !a.route?.coords?.length) return null;
     return a;
   } catch {
     return null;
   }
 }
+
+/** Left open so long that the screen should ask: continue, finish later, or save. */
+export const isStillOpen = (a: Pick<ActiveRide, "savedAt">, now = Date.now()) => now - a.savedAt > STALE_MS;
+
+/** When the riding stopped, for saving a ride: now, or for one left open, when it was last saved. */
+export const rideEndAt = (a: Pick<ActiveRide, "savedAt">, now = Date.now()) => (isStillOpen(a, now) ? a.savedAt : now);
 
 export function saveActiveRide(a: Omit<ActiveRide, "savedAt">) {
   try {
@@ -56,7 +81,7 @@ export function clearActiveRide() {
 }
 
 let typed = false;
-document.addEventListener("input", (e) => {
+if (typeof document !== "undefined") document.addEventListener("input", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) typed = true;
 }, true);
 

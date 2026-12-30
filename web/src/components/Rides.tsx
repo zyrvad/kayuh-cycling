@@ -4,7 +4,7 @@ import { api, type CrewRide, type CrewSummary, type Ride, type RideComment, type
 import type { MapView } from "../map.ts";
 import { appHeight } from "../viewport.ts";
 import { rideTitle } from "../places.ts";
-import { closeRide, me, refreshMe, rideDetail, screen, showToast } from "../state.ts";
+import { closeRide, me, refreshMe, rideDetail, ridesChanged, screen, showToast } from "../state.ts";
 import { analyse, BEST_EFFORTS, BEST_LABEL, decodeTrack, speedColor, SPEED_LEGEND, summary, type Analysis, type BestKey, type RideStats, type Sample } from "../track.ts";
 import { clock, decodePolyline, duration, km, maxOf, minOf, TIER_COLORS, TIER_LABELS } from "../util.ts";
 import { Avatar, Page, Sheet, TabBar, TierBar } from "./common.tsx";
@@ -16,6 +16,8 @@ import { AddHeartRate } from "./HeartRateShortcut.tsx";
 import { MatchedRides, RideHealth } from "./RideHealth.tsx";
 import { openSaved } from "../savedRoutes.ts";
 import { RouteCard } from "./RouteCard.tsx";
+import { UnsavedRides } from "./UnsavedRides.tsx";
+import "./home.css";
 import { Training, trainingOn } from "./Training.tsx";
 import "./feed.css";
 
@@ -46,7 +48,7 @@ export function RidesTab({ map }: { map: MapView | null }) {
   const [picking, setPicking] = useState<Ride | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = () => api.rides().then((r) => { setRides(r); setError(null); }).catch((e) => setError(e.message));
-  useEffect(() => { reload(); }, []);
+  useEffect(() => { reload(); }, [ridesChanged.value]);
   const open = rideDetail.value;
   useEffect(() => {
     if (view !== "crew" || crew) return;
@@ -69,6 +71,7 @@ export function RidesTab({ map }: { map: MapView | null }) {
           <button class={trainingOn.value ? "seg active" : "seg"} aria-pressed={trainingOn.value} onClick={() => (trainingOn.value = true)}>Training</button>
         </div>
         {trainingOn.value ? <Training /> : <>
+        <UnsavedRides />
         <div class="chip-row" role="group" aria-label="Whose rides">
           <button class="chip-toggle" aria-pressed={view === "mine"} onClick={() => setView("mine")}>Mine</button>
           <button class="chip-toggle" aria-pressed={view === "crew"} onClick={() => setView("crew")}>Crew</button>

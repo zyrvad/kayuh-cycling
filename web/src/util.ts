@@ -43,6 +43,9 @@ export function decodePolyline(s: string): LonLat[] {
 
 export const km = (m: number) => (m >= 10000 ? (m / 1000).toFixed(0) : (m / 1000).toFixed(1));
 
+/** Short distances in metres: "240 m", "1.2 km". */
+export const dist = (m: number) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${km(m)} km`);
+
 export function duration(s: number): string {
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min`;

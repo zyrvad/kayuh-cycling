@@ -22,12 +22,15 @@ async function sha256Hex(s: string): Promise<string> {
   return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-interface RideTimes { ridden_at: string; time_s: number; stats: string | null }
+interface RideTimes { ridden_at: string; time_s: number; stats: string | null; clock_s: number | null }
 
-/** The ride's window in ms: start, and end from the longer of elapsed time on the ride row and in its stats. */
+/** Seconds on the clock from the start to the last recorded point: ride time leaves pauses out, a watch doesn't. */
+const CLOCK_S = "(SELECT SUM(value) FROM json_each(r.track, '$.t')) AS clock_s";
+
+/** The ride's window in ms: start, and end from the longest of elapsed time on the ride row, in its stats and in its track. */
 function rideWindow(r: RideTimes): { start: number; end: number } {
   const start = Date.parse(r.ridden_at);
-  let s = r.time_s;
+  let s = Math.max(r.time_s, r.clock_s ?? 0);
   try { s = Math.max(s, (JSON.parse(r.stats ?? "null")?.elapsedS as number) || 0); } catch { /* no stats */ }
   return { start, end: start + s * 1000 };
 }
@@ -58,7 +61,7 @@ export function cleanSamples(input: unknown, lo: number, hi: number): [number, n
 }
 
 export function registerHrUpload(app: Hono<App>) {
-  const ownRide = (c: Ctx) => c.env.DB.prepare("SELECT ridden_at, time_s, stats FROM rides WHERE id = ? AND user_id = ?")
+  const ownRide = (c: Ctx) => c.env.DB.prepare(`SELECT r.ridden_at, r.time_s, r.stats, ${CLOCK_S} FROM rides r WHERE r.id = ? AND r.user_id = ?`)
     .bind(c.req.param("id"), c.var.userId).first<RideTimes>();
 
   app.post("/api/rides/:id/hr-token", async (c: Ctx) => {
@@ -84,7 +87,7 @@ export function registerHrUpload(app: Hono<App>) {
     if (text.length > MAX_BYTES) return c.json({ error: "too large" }, 413);
     const hash = await sha256Hex(c.req.param("token") ?? "");
     const t = await c.env.DB.prepare(
-      `SELECT t.ride_id, t.user_id, t.expires_at, r.ridden_at, r.time_s, r.stats FROM hr_tokens t JOIN rides r ON r.id = t.ride_id AND r.user_id = t.user_id
+      `SELECT t.ride_id, t.user_id, t.expires_at, r.ridden_at, r.time_s, r.stats, ${CLOCK_S} FROM hr_tokens t JOIN rides r ON r.id = t.ride_id AND r.user_id = t.user_id
         WHERE t.token_hash = ?`,
     ).bind(hash).first<{ ride_id: string; user_id: string; expires_at: string } & RideTimes>();
     if (!t || Date.parse(t.expires_at) < Date.now()) return c.json({ error: "not found" }, 404);

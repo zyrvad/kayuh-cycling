@@ -1,13 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, type FeedItem, type GroupRideSummary, type Ride } from "../api.ts";
 import { dayStartMs, sgDay, type Goal } from "../fitness.ts";
-import { conditions, me, mapIntent, myLocation, openGroupRide, openRide, refreshConditions, screen, rideDetail } from "../state.ts";
+import { conditions, me, mapIntent, myLocation, openGroupRide, openRide, refreshConditions, ridesChanged, screen, rideDetail } from "../state.ts";
 import { duration, km, sunset, timeOfDay } from "../util.ts";
 import { Avatar, Page, TabBar } from "./common.tsx";
 import { PlayIcon, RouteIcon } from "./Icons.tsx";
 import { MiniMap } from "./Rides.tsx";
 import { RouteCard } from "./RouteCard.tsx";
 import { trainingOn } from "./Training.tsx";
+import { UnfinishedTrips } from "./Trips.tsx";
+import { UnsavedRides } from "./UnsavedRides.tsx";
 import "./home.css";
 
 const FALLBACK: [number, number] = [103.8198, 1.3521];
@@ -37,6 +39,7 @@ export function Home() {
     api.feed(null, 10).then((r) => setFeed(r.items.find((i) => !i.mine) ?? null)).catch(() => setFeed(null));
     api.groupRides().then((rs) => setGroup(rs.find((r) => r.myStatus !== "no") ?? null)).catch(() => {});
   }, [signedIn]);
+  useEffect(() => { if (signedIn && ridesChanged.value) api.rides().then(setRides).catch(() => {}); }, [ridesChanged.value]);
 
   const first = (m?.displayName || "").trim().split(/\s+/)[0];
   const c = conditions.value;
@@ -70,6 +73,9 @@ export function Home() {
       <Page title={signedIn && first ? `${greet()}, ${first}` : greet()}>
         <div class="home">
           {cond && <p class={warn ? "home-cond warn" : "home-cond"}>{cond}</p>}
+
+          <UnsavedRides />
+          <UnfinishedTrips />
 
           <div class="home-actions" data-tour="home-actions">
             <button class="home-action primary" onClick={() => { mapIntent.value = "search"; screen.value = "discover"; }}>

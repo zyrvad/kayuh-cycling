@@ -14,6 +14,7 @@ import { RoutesTab } from "./components/Tabs.tsx";
 import { RidesTab } from "./components/Rides.tsx";
 import { ProfilePage } from "./components/Profile.tsx";
 import { SettingsPage } from "./components/Settings.tsx";
+import { headingLog } from "./headingTracker.ts";
 import { MapView } from "./map.ts";
 import { loadActiveRide } from "./activeRide.ts";
 import { FreeRide } from "./components/FreeRide.tsx";
@@ -54,7 +55,7 @@ export function App() {
     watchKeyboard();
     refreshMe();
     // ?debug exposes internals for poking at from the browser console.
-    if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { kayuh: { map: m, router, current } });
+    if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { kayuh: { map: m, router, current, headingLog } });
     refreshPace();
     routerReady.then((info) => {
       routerInfo.value = info;
@@ -70,8 +71,6 @@ export function App() {
       return true;
     };
     m.onBearing = (b) => (mapBearing.value = b);
-    // Twisting the map by hand during a ride means "leave it like this".
-    m.onUserRotate = () => { if (screen.value === "ride") rideView.value = "free"; };
     m.onDragPoint = dragPoint;
 
     // Map follows app state.
@@ -135,7 +134,7 @@ export function App() {
       <div ref={mapEl} class="map" />
       {s === "discover" && <Discover map={map} />}
       {s === "plan" && <Plan map={map} />}
-      {s === "ride" && (current.value || loadActiveRide()) && <Ride map={map} />}
+      {s === "ride" && <Ride map={map} />}
       {s === "routes" && <RoutesTab />}
       {s === "rides" && <RidesTab map={map} />}
       {s === "crew" && <CrewTab map={map} />}

@@ -19,6 +19,8 @@ export interface Sample {
   hr: number | null;
   cad: number | null;
   power: number | null;
+  /** The ride was paused before this sample: nothing between it and the one before was ridden. */
+  gap?: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ const MOVING_KMH = 3;         // slower than this is stopped (walking the bike c
 const MIN_MOVING_S = 15;      // floor for average speed on very short rides
 const STOP_S = 30;            // a pause this long is a stop
 const MAX_PLAUSIBLE_KMH = 60; // GPS jumps faster than this are noise
+const MAX_TRACK_S = 48 * 3600; // the server refuses a longer track
 
 // ------------------------------------------------------------------ recording
 
@@ -96,6 +99,8 @@ export class TrackRecorder {
   samples: Sample[] = [];
   /** Sample index where each rental leg started. */
   legStarts: number[] = [0];
+  /** Set while the next sample is to be marked as following a pause. */
+  pendingGap = false;
 
   constructor(private startedAt: number, from?: TrackJson | null) {
     if (from) {
@@ -107,12 +112,19 @@ export class TrackRecorder {
   add(ll: LonLat, atMs: number, alt: number | null, kmh: number | null, tier: number, hr: number | null = null, cad: number | null = null, power: number | null = null) {
     const t = Math.max(0, Math.round((atMs - this.startedAt) / 1000));
     const last = this.samples.at(-1);
-    if (last) {
+    const gap = !!last && this.pendingGap;
+    if (last && !gap) {
       const d = haversine(last.ll[0], last.ll[1], ll[0], ll[1]);
       if (d < MIN_STEP_M && t - last.t < MAX_GAP_S) return;
       if (t > last.t && (d / (t - last.t)) * 3.6 > MAX_PLAUSIBLE_KMH) return;
     }
-    this.samples.push({ ll, t, alt: alt === null ? null : Math.round(alt), kmh: kmh === null ? null : Math.round(kmh * 10) / 10, tier, hr, cad, power });
+    this.samples.push({ ll, t, alt: alt === null ? null : Math.round(alt), kmh: kmh === null ? null : Math.round(kmh * 10) / 10, tier, hr, cad, power, ...(gap ? { gap } : {}) });
+    this.pendingGap = false;
+  }
+
+  /** The ride was paused: what happens between the last sample and the next one doesn't count. */
+  gap() {
+    if (this.samples.length) this.pendingGap = true;
   }
 
   /** A new rental leg starts at the next sample. */
@@ -137,10 +149,23 @@ export function encodeTrack(samples: Sample[], legStarts: number[] = [0]): Track
     p: encodePolyline(s.map((x) => x.ll)),
     t: s.map((x) => { const d = x.t - prev; prev = x.t; return d; }),
     a: s.some((x) => x.alt !== null) ? s.map((x) => x.alt) : undefined,
-    s: s.some((x) => x.kmh !== null) ? s.map((x) => (x.kmh === null ? null : Math.round(x.kmh * 10))) : undefined,
+    // A negative speed marks the first sample after a pause (-1: speed unknown, else -(speed x10) - 2), which the
+    // server stores as it is. Sample times stay true to the clock, so watch data still lines up.
+    s: s.some((x) => x.kmh !== null || x.gap) ? s.map((x) => {
+      const v = x.kmh === null ? null : Math.round(x.kmh * 10);
+      return x.gap ? (v === null ? -1 : -v - 2) : v;
+    }) : undefined,
     k: s.map((x) => (x.tier >= 0 ? String(x.tier) : "-")).join(""),
     L: legStarts.map((i) => Math.min(Math.round((i * s.length) / samples.length), s.length - 1)),
   };
+  // A pause of days would pass the server's limit: shorten the pauses, never the riding.
+  let over = s[s.length - 1].t - MAX_TRACK_S;
+  for (let i = 1; i < s.length && over > 0; i++) {
+    if (!s[i].gap) continue;
+    const cut = Math.min(over, Math.max(0, out.t[i] - 1));
+    out.t[i] -= cut;
+    over -= cut;
+  }
   if (h) out.h = h;
   if (c) out.c = c;
   if (w) out.w = w;
@@ -152,8 +177,15 @@ function thin(s: Sample[], max: number): Sample[] {
   if (s.length <= max) return s;
   const step = s.length / max;
   const out: Sample[] = [];
-  for (let i = 0; i < max - 1; i++) out.push(s[Math.floor(i * step)]);
-  out.push(s[s.length - 1]);
+  let from = 0;
+  const keep = (i: number) => {
+    // A dropped sample's pause mark moves to the next one kept.
+    let gap = false;
+    for (; from <= i; from++) gap ||= !!s[from].gap;
+    out.push(gap ? { ...s[i], gap } : s[i]);
+  };
+  for (let i = 0; i < max - 1; i++) keep(Math.floor(i * step));
+  keep(s.length - 1);
   return out;
 }
 
@@ -164,8 +196,11 @@ export function decodeTrack(j: TrackJson): Sample[] {
     t += j.t[i] ?? 0;
     const sp = j.s?.[i];
     const k = j.k?.[i];
+    const gap = typeof sp === "number" && sp < 0;
+    const v = gap ? (sp === -1 ? null : -sp! - 2) : sp;
     return {
-      ll: p, t, alt: j.a?.[i] ?? null, kmh: sp === null || sp === undefined ? null : sp / 10, tier: k && k !== "-" ? Number(k) : -1,
+      ...(gap ? { gap } : {}),
+      ll: p, t, alt: j.a?.[i] ?? null, kmh: v === null || v === undefined ? null : v / 10, tier: k && k !== "-" ? Number(k) : -1,
       hr: j.h?.[i] ?? null, cad: j.c?.[i] ?? null, power: j.w?.[i] ?? null,
     };
   });
@@ -202,9 +237,17 @@ export function analyse(samples: Sample[], legStarts: number[] = [0], opts: { ph
   const n = samples.length;
   const cumM = new Array<number>(n).fill(0);
   const moving = new Array<boolean>(n).fill(false);
+  // Ride time at each sample: the clock with the pauses taken out.
+  const rideT = new Array<number>(n).fill(samples[0]?.t ?? 0);
   for (let i = 1; i < n; i++) {
     const a = samples[i - 1], b = samples[i];
     const dt = b.t - a.t;
+    if (b.gap) {
+      cumM[i] = cumM[i - 1];
+      rideT[i] = rideT[i - 1];
+      continue;
+    }
+    rideT[i] = rideT[i - 1] + dt;
     let d = haversine(a.ll[0], a.ll[1], b.ll[0], b.ll[1]);
     // Where the phone reported its speed, a step can't be much longer than that speed allows: this removes
     // position jumps (tunnels, tall blocks) that would otherwise pad the distance and fake best efforts.
@@ -214,12 +257,13 @@ export function analyse(samples: Sample[], legStarts: number[] = [0], opts: { ph
     moving[i] = dt > 0 && dt <= 60 && kmhOf(d, dt) >= MOVING_KMH;
   }
   const distanceM = cumM[n - 1] ?? 0;
-  const elapsedS = n ? samples[n - 1].t - samples[0].t : 0;
+  const elapsedS = n ? rideT[n - 1] - rideT[0] : 0;
 
   let movingS = 0, stoppedS = 0, stops = 0, pause = 0;
   for (let i = 1; i < n; i++) {
-    const dt = samples[i].t - samples[i - 1].t;
-    if (moving[i]) {
+    const dt = rideT[i] - rideT[i - 1];
+    // A pause in the ride ends any stop, and isn't one itself.
+    if (moving[i] || samples[i].gap) {
       movingS += dt;
       if (pause >= STOP_S) { stops++; stoppedS += pause; }
       pause = 0;
@@ -237,8 +281,8 @@ export function analyse(samples: Sample[], legStarts: number[] = [0], opts: { ph
       if (w.length) return Math.min(MAX_PLAUSIBLE_KMH, w[Math.floor(w.length / 2)]);
     }
     let j = i, k = i;
-    while (j > 0 && s.t - samples[j - 1].t <= 10 && samples[j].t - samples[j - 1].t <= 8) j--;
-    while (k < n - 1 && samples[k + 1].t - s.t <= 10 && samples[k + 1].t - samples[k].t <= 8) k++;
+    while (j > 0 && !samples[j].gap && s.t - samples[j - 1].t <= 10 && samples[j].t - samples[j - 1].t <= 8) j--;
+    while (k < n - 1 && !samples[k + 1].gap && samples[k + 1].t - s.t <= 10 && samples[k + 1].t - samples[k].t <= 8) k++;
     return Math.min(MAX_PLAUSIBLE_KMH, kmhOf(cumM[k] - cumM[j], samples[k].t - samples[j].t));
   });
   const maxKmh = maxOf(speed, 0);
@@ -290,7 +334,7 @@ export function analyse(samples: Sample[], legStarts: number[] = [0], opts: { ph
     let ms = 0;
     for (let i = from + 1; i <= to; i++) if (moving[i]) ms += samples[i].t - samples[i - 1].t;
     const d = cumM[to] - cumM[from];
-    return { distanceM: d, elapsedS: samples[to].t - samples[from].t, movingS: ms, kmh: kmhOf(d, ms) };
+    return { distanceM: d, elapsedS: rideT[to] - rideT[from], movingS: ms, kmh: kmhOf(d, ms) };
   }).filter((l) => l.distanceM > 0);
 
   // Very short rides: moving time can be a few seconds, which makes the average absurd. Floor it, cap at the GPS
@@ -298,25 +342,25 @@ export function analyse(samples: Sample[], legStarts: number[] = [0], opts: { ph
   const avgKmh = Math.min(MAX_PLAUSIBLE_KMH, kmhOf(distanceM, Math.max(movingS, MIN_MOVING_S)));
   return {
     movingS, elapsedS, distanceM, avgKmh, maxKmh: Math.max(maxKmh, avgKmh), elevGainM, stops, stoppedS,
-    bests: bestEfforts(samples, cumM), cumM, speed, splits, byTier, tierM, legs, elevation,
+    bests: bestEfforts(rideT, cumM), cumM, speed, splits, byTier, tierM, legs, elevation,
     ...trainingStats(samples, movingS, opts.physiology, opts.rpe),
   };
 }
 
 /** Fastest elapsed time over each best-effort distance (two pointers over the track). */
-function bestEfforts(samples: Sample[], cumM: number[]): RideStats["bests"] {
+function bestEfforts(rideT: number[], cumM: number[]): RideStats["bests"] {
   const out: RideStats["bests"] = {};
   const total = cumM.at(-1) ?? 0;
   for (const d of BEST_EFFORTS) {
     if (total < d) break;
     let best = Infinity, j = 0;
-    for (let i = 0; i < samples.length; i++) {
-      while (j < samples.length && cumM[j] - cumM[i] < d) j++;
-      if (j >= samples.length) break;
+    for (let i = 0; i < rideT.length; i++) {
+      while (j < rideT.length && cumM[j] - cumM[i] < d) j++;
+      if (j >= rideT.length) break;
       // Interpolate the exact moment d metres was reached between samples j-1 and j.
       const over = cumM[j] - cumM[i] - d, segM = cumM[j] - cumM[j - 1];
-      const t = samples[j].t - (segM > 0 ? (over / segM) * (samples[j].t - samples[j - 1].t) : 0);
-      best = Math.min(best, t - samples[i].t);
+      const t = rideT[j] - (segM > 0 ? (over / segM) * (rideT[j] - rideT[j - 1]) : 0);
+      best = Math.min(best, t - rideT[i]);
     }
     if (Number.isFinite(best) && best > 0) out[String(d) as BestKey] = Math.round(best);
   }

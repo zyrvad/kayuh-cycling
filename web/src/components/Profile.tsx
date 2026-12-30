@@ -81,7 +81,7 @@ export function ProfilePage() {
   return (
     <>
       <Page title="Profile" profile={false} actions={
-        <button class="icon-btn" aria-label="Settings" data-tour="settings-link" onClick={() => (screen.value = "settings")}><Gear /></button>
+        <button class="icon-btn raised" aria-label="Settings" data-tour="settings-link" onClick={() => (screen.value = "settings")}><Gear /></button>
       }>
         <div class="profile-head" data-tour="profile-head">
           <Avatar name={name} url={m?.avatar} />

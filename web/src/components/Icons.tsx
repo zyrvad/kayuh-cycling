@@ -63,9 +63,13 @@ export const TabMe = () => tabIcon(<><circle cx="12" cy="8" r="4" /><path d="M4 
 export const More = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>;
 export const RouteIcon = ({ size = 22, ...r }: P) => <svg {...base(size, r)}><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="6" r="2.5" /><path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5" /></svg>;
 export const PlayIcon = ({ size = 22, ...r }: P) => <svg {...base(size, r)}><circle cx="12" cy="12" r="9" /><path d="M10 8.5l5.5 3.5-5.5 3.5z" /></svg>;
-export const Gear = ({ size = 22, ...r }: P) => <svg {...base(size, r)}><circle cx="12" cy="12" r="3" /><path d="M10.3 3.6a1 1 0 011-.8h1.4a1 1 0 011 .8l.3 1.6c.5.2 1 .5 1.4.8l1.5-.6a1 1 0 011.2.4l.7 1.2a1 1 0 01-.2 1.3l-1.2 1.1c.1.6.1 1 0 1.6l1.2 1.1a1 1 0 01.2 1.3l-.7 1.2a1 1 0 01-1.2.4l-1.5-.6c-.4.3-.9.6-1.4.8l-.3 1.6a1 1 0 01-1 .8h-1.4a1 1 0 01-1-.8l-.3-1.6c-.5-.2-1-.5-1.4-.8l-1.5.6a1 1 0 01-1.2-.4l-.7-1.2a1 1 0 01.2-1.3l1.2-1.1a5 5 0 010-1.6L5.4 9.5a1 1 0 01-.2-1.3l.7-1.2a1 1 0 011.2-.4l1.5.6c.4-.3.9-.6 1.4-.8z" /></svg>;
+/** Six even teeth around the exact centre, drawn so the gaps stay open at 20 px. */
+export const Gear = ({ size = 22, ...r }: P) => <svg {...base(size, r)}><circle cx="12" cy="12" r="2.8" /><path d="M9.79 5.57L10.07 2.90A9.3 9.3 0 0 1 13.93 2.90L14.21 5.57A6.8 6.8 0 0 1 16.46 6.87L18.91 5.78A9.3 9.3 0 0 1 20.84 9.13L18.68 10.70A6.8 6.8 0 0 1 18.68 13.30L20.84 14.87A9.3 9.3 0 0 1 18.91 18.22L16.46 17.13A6.8 6.8 0 0 1 14.21 18.43L13.93 21.10A9.3 9.3 0 0 1 10.07 21.10L9.79 18.43A6.8 6.8 0 0 1 7.54 17.13L5.09 18.22A9.3 9.3 0 0 1 3.16 14.87L5.32 13.30A6.8 6.8 0 0 1 5.32 10.70L3.16 9.13A9.3 9.3 0 0 1 5.09 5.78L7.54 6.87A6.8 6.8 0 0 1 9.79 5.57z" /></svg>;
 export const Upload = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M12 15V4" /><path d="M7 8.5L12 4l5 4.5" /><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15" /></svg>;
 export const Cloud = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M7 18a4.5 4.5 0 01-.5-8.97A6 6 0 0118 10.5 3.75 3.75 0 0117.25 18H7z" /></svg>;
 export const CloudRain = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M7 15a4.5 4.5 0 01-.5-8.97A6 6 0 0118 7.5 3.75 3.75 0 0117.25 15H7z" /><path d="M8 18.5l-1 2M12 18.5l-1 2M16 18.5l-1 2" /></svg>;
 export const Pause = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M8 5v14M16 5v14" stroke-width="3" /></svg>;
 export const Play = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M7 4l13 8-13 8z" /></svg>;
+/** Start again: a new leg. */
+export const Restart = ({ size = 22, ...r }: P) => <svg {...base(size, r)}><path d="M20 12a8 8 0 11-2.6-5.9L20 8.5" /><path d="M20 3.5v5h-5" /></svg>;
+export const Stop = ({ size = 22, ...r }: P) => <svg {...base(size, r)}><rect x="5.5" y="5.5" width="13" height="13" rx="2.5" /></svg>;

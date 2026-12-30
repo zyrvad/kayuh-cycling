@@ -27,6 +27,7 @@ Agreed 21 Oct 2026. Phase numbers refer to [PLAN.md](../PLAN.md).
 ## 4. On the ride (phone, screen on)
 - Follow mode: your position on the route, voice prompts, off-route warning, re-routing. (P5)
 - Leg timer: "18 min left · parking in 1.2 km", with a nudge at 5 min left. (P5)
+- New leg anywhere (with Undo), another parking spot, pause, and "Finish later": the rest of the trip waits on Home as part 2. (P5)
 - MRT bail-out: nearest parking + station + the train home. (P5)
 - High-contrast, big-button ride screen. (P5)
 

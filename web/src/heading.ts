@@ -6,7 +6,7 @@ import { signal } from "@preact/signals";
 export type CompassState = "granted" | "needs-tap" | "unavailable";
 
 type DOEWithPermission = { requestPermission?: () => Promise<string> };
-const doe = () => (window as { DeviceOrientationEvent?: DOEWithPermission }).DeviceOrientationEvent;
+const doe = () => (typeof window === "undefined" ? undefined : (window as { DeviceOrientationEvent?: DOEWithPermission }).DeviceOrientationEvent);
 
 export const compassState = signal<CompassState>(!doe() ? "unavailable" : doe()!.requestPermission ? "needs-tap" : "granted");
 
@@ -26,17 +26,20 @@ export function requestCompass(): Promise<CompassState> {
     .then((st) => { pending = null; return (compassState.value = st); }));
 }
 
-/** Calls back with the compass heading (degrees clockwise from north). Returns a function to stop. */
-export function watchCompass(cb: (deg: number) => void): () => void {
-  const screenAngle = () => screen.orientation?.angle ?? 0;
+/**
+ * Calls back with the compass heading (degrees clockwise from north) and iPhone's error estimate in degrees (negative:
+ * invalid; null: not given). Returns a function to stop.
+ */
+export function watchCompass(cb: (deg: number, accuracy: number | null) => void): () => void {
+  const screenAngle = () => screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0;
   // iPhone: webkitCompassHeading is already a true-north-ish heading.
   const ios = (e: DeviceOrientationEvent) => {
-    const h = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-    if (typeof h === "number" && !Number.isNaN(h)) cb((h + screenAngle()) % 360);
+    const { webkitCompassHeading: h, webkitCompassAccuracy: acc } = e as DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
+    if (typeof h === "number" && !Number.isNaN(h)) cb((h + screenAngle() + 360) % 360, acc ?? null);
   };
   // Android: absolute orientation, alpha counter-clockwise from north.
   const abs = (e: DeviceOrientationEvent) => {
-    if (e.absolute && e.alpha !== null) cb((360 - e.alpha + screenAngle()) % 360);
+    if (e.absolute && e.alpha !== null) cb((360 - e.alpha + screenAngle() + 360) % 360, null);
   };
   window.addEventListener("deviceorientation", ios);
   window.addEventListener("deviceorientationabsolute", abs as EventListener);

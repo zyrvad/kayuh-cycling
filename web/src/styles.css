@@ -213,11 +213,9 @@ input { font: inherit; }
 .search-error { color: var(--warn); font-size: 13px; padding: 4px 10px; }
 
 /* ---------- ride */
-.ride-instruction { position: absolute; left: 16px; right: 16px; top: calc(16px + env(safe-area-inset-top, 0px)); background: var(--ink); color: #FFFFFF; border-radius: 20px; padding: 16px 18px; display: flex; gap: 16px; align-items: center; box-shadow: 0 4px 16px rgba(21, 32, 26, 0.25); z-index: 3; }
+.ride-instruction { position: absolute; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); background: var(--ink); color: #FFFFFF; border-radius: 20px; padding: 12px 18px; display: flex; gap: 16px; align-items: center; box-shadow: 0 4px 16px rgba(21, 32, 26, 0.25); z-index: 3; }
 .ride-dist { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 .ride-text { font-size: 17px; font-weight: 600; color: #D8E3DC; }
-.ride-mute { position: absolute; right: 16px; top: calc(150px + env(safe-area-inset-top, 0px)); z-index: 3; width: 48px; height: 48px; }
-.ride-off { position: absolute; left: 16px; right: 76px; top: calc(150px + env(safe-area-inset-top, 0px)); z-index: 3; justify-content: space-between; }
 .ride-card { position: absolute; left: 16px; right: 16px; bottom: calc(108px + var(--safe-bottom)); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; z-index: 3; }
 .timer { font-size: 56px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .timer.warn-text { font-size: 56px; }
@@ -228,8 +226,6 @@ input { font: inherit; }
 .ride-stats div { display: flex; flex-direction: column; }
 .ride-stats span { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ride-stats small { font-size: 12px; color: var(--muted); font-weight: 600; }
-.ride-actions { position: absolute; left: 16px; right: 16px; bottom: calc(28px + var(--safe-bottom)); display: flex; gap: 10px; z-index: 3; }
-.bailout { position: absolute; left: 16px; right: 16px; bottom: calc(108px + var(--safe-bottom)); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
 
 /* ---------- pages */
 .page { position: absolute; inset: 0; bottom: var(--tabbar-h); overflow-y: auto; padding: calc(24px + env(safe-area-inset-top, 0px)) 16px 24px; background: var(--ground); display: flex; flex-direction: column; gap: 14px; }
@@ -264,9 +260,11 @@ input { font: inherit; }
 .screen-discover .maplibregl-ctrl-bottom-right, .screen-discover .maplibregl-ctrl-bottom-left { bottom: calc(var(--tabbar-h) + var(--sheet-up, 190px)); }
 .screen-freeride .maplibregl-ctrl-bottom-right, .screen-freeride .maplibregl-ctrl-bottom-left { top: calc(4px + env(safe-area-inset-top, 0px)); bottom: auto; }
 .screen-plan .maplibregl-ctrl-bottom-right, .screen-plan .maplibregl-ctrl-bottom-left { bottom: 54%; }
-.screen-ride .maplibregl-ctrl-bottom-right, .screen-ride .maplibregl-ctrl-bottom-left { bottom: 380px; }
+.screen-ride .maplibregl-ctrl-bottom-right, .screen-ride .maplibregl-ctrl-bottom-left { bottom: calc(var(--ride-up, 300px) - 6px); }
 
 .toast { position: absolute; left: 16px; right: 16px; width: fit-content; margin-inline: auto; bottom: calc(var(--tabbar-h) + 16px); background: var(--ink); color: #FFFFFF; padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 20; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+/* While riding, above the panel and clear of its buttons. */
+.screen-ride .toast { bottom: calc(var(--ride-up, 300px) + 4px); font-size: 16px; }
 /* Free ride keeps its buttons at the bottom, so messages go to the top there. */
 .screen-freeride .toast { bottom: auto; top: calc(48px + env(safe-area-inset-top, 0px)); }
 .toggle { gap: 14px; font-size: 15px; cursor: pointer; }
@@ -314,10 +312,10 @@ a.btn { text-decoration: none; color: inherit; }
 
 /* Wider screens (landscape, tablets, foldables): the map fills the screen, the panels stay phone-width. */
 @media (min-width: 600px) {
-  .sheet, .tabbar, .action-bar, .top-stack, .plan-top, .ride-instruction, .ride-card, .ride-actions, .bailout {
+  .sheet, .tabbar, .action-bar, .top-stack, .plan-top, .ride-instruction, .ride-card {
     max-width: 560px; margin-inline: auto;
   }
-  .top-stack, .plan-top, .ride-instruction, .ride-card, .ride-actions, .bailout { max-width: 528px; }
+  .top-stack, .plan-top, .ride-instruction, .ride-card { max-width: 528px; }
   .page { padding-inline: max(16px, calc((100% - 528px) / 2)); }
   .sheet-full > * { width: 100%; max-width: 560px; margin-inline: auto; }
 }
@@ -351,7 +349,6 @@ a.btn { text-decoration: none; color: inherit; }
 .icon-btn.compass svg { transition: transform 200ms linear; }
 .icon-btn.compass[aria-pressed="true"] { background: var(--accent-soft); }
 .align-end { align-self: flex-end; }
-.ride-compass { position: absolute; right: 16px; top: calc(208px + env(safe-area-inset-top, 0px)); z-index: 3; width: 48px; height: 48px; }
 
 /* Next group ride (map screen) */
 .next-ride { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; border: 0; border-radius: 14px; padding: 12px 14px; background: var(--accent-soft); color: var(--accent-ink); }
@@ -404,6 +401,8 @@ a.btn { text-decoration: none; color: inherit; }
 .page-head { display: flex; align-items: center; gap: 8px; }
 .page-head h1 { flex: 1; min-width: 0; }
 .page-head .icon-btn { background: transparent; }
+/* A button beside the title that opens something: the same white square as on the map. */
+.page-head .icon-btn.raised { background: var(--surface); }
 .page-head .icon-btn.profile { background: var(--surface); width: 44px; height: 44px; border-radius: 22px; padding: 0; overflow: hidden; }
 .page-head .icon-btn.profile .avatar { width: 100%; height: 100%; border-radius: inherit; background: var(--surface); }
 

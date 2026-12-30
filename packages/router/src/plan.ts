@@ -60,6 +60,11 @@ export interface PlanRequest {
    * same `after` are ridden in the order listed. See orientSection for picking a direction.
    */
   along?: Section[];
+  /**
+   * Index of a via point (1 to points.length - 2) that is a legal parking spot the rider chose to
+   * park at: a rental leg ends there, and the route carries on from it on a new one.
+   */
+  parkAt?: number;
 }
 
 export interface Section {
@@ -186,6 +191,8 @@ interface Via {
   cm?: CostModel;
   /** An already matched path ending here, used as it is when we arrive at its start. */
   path?: { from: number; steps: Step[] };
+  /** A chosen parking spot: a leg ends here. */
+  park?: Stop;
 }
 
 /** Route from `from` through the vias to `to`; `ends[i]` is the number of steps when via i is reached. */
@@ -210,12 +217,26 @@ function routeThrough(ctx: PlanContext, from: number, vias: Via[], to: number, c
   return { steps, ends };
 }
 
+const CHOSEN_PARKING_M = 30;
+
+/** The legal parking at `ll`, as a via that ends a leg. */
+function chosenPark(ctx: PlanContext, [lon, lat]: LonLat): Via {
+  const hit = ctx.pois.near(lon, lat, CHOSEN_PARKING_M, "parking").find(({ poi }) => usable(ctx.graph, poi));
+  if (!hit) throw new PlanError("No legal bike parking that can be ridden to at that spot.");
+  return { node: hit.poi.node, park: parkStop(ctx, hit.poi) };
+}
+
+const parkStop = (ctx: PlanContext, poi: Poi): Stop => ({
+  kind: "park", lon: poi.lon, lat: poi.lat, name: parkingName(poi), parking: poi,
+  amenities: ctx.pois.amenitiesNear(poi.lon, poi.lat),
+});
+
 /** The request's points and sections as one ordered list of vias. */
 function buildVias(ctx: PlanContext, req: PlanRequest, cm: CostModel, warnings: string[]): Via[] {
   const vias: Via[] = [];
   const lastLeg = req.points.length - 2;
   for (let i = 0; i <= lastLeg; i++) {
-    if (i > 0) vias.push({ node: pointStop(ctx, req.points[i], "via").node });
+    if (i > 0) vias.push(i === req.parkAt ? chosenPark(ctx, req.points[i]) : { node: pointStop(ctx, req.points[i], "via").node });
     for (const sec of req.along ?? []) {
       if (Math.min(lastLeg, Math.max(0, sec.after)) !== i) continue;
       const match = matchSection(ctx.graph, ctx.searcher, sec.line, cm);
@@ -325,32 +346,45 @@ export function planRoute(ctx: PlanContext, req: PlanRequest, profile: ProfileNa
     // Mid-ride, the leg you're on has already used some of its free minutes (keep at least one to find parking).
     const cap = guard === 0 && onBike ? Math.max(60, fullCap - onBike.usedS) : fullCap;
     const budget = Math.max(cap / 2, cap - LEG_SAFETY_S);
-    const { steps, ends } = routeThrough(ctx, cur.node, vias, end.node, cm);
+    // Up to the parking spot the rider chose, if there's one still to come, else to the end.
+    const chosenAt = vias.findIndex((v) => v.park);
+    const goal = chosenAt < 0 ? end : { node: vias[chosenAt].node, stop: vias[chosenAt].park! };
+    const head = chosenAt < 0 ? vias : vias.slice(0, chosenAt);
+    const lastName = chosenAt < 0 ? "The last leg" : "The leg to your parking spot";
+    /** End this leg at the goal; true when that is the end of the route. */
+    const finish = (steps: Step[], overCap: boolean) => {
+      legSteps.push({ steps, from: cur.stop, to: goal.stop, overCap });
+      if (chosenAt < 0) return true;
+      vias = vias.slice(chosenAt + 1);
+      cur = goal;
+      return false;
+    };
+    const { steps, ends } = routeThrough(ctx, cur.node, head, goal.node, cm);
     const times = timeline(g, steps, prefs);
     const total = times.length ? times[times.length - 1] : 0;
     // The last leg may use most of the safety margin: an extra stop to save one minute isn't worth it.
     if (total <= cap - 60 || guard >= MAX_LEGS) {
-      legSteps.push({ steps, from: cur.stop, to: end.stop, overCap: total > cap });
-      if (total > cap) warnings.push(`The last leg runs over your free ${req.capMinutes} min.`);
-      break;
+      if (total > cap) warnings.push(`${lastName} runs over your free ${req.capMinutes} min.`);
+      if (finish(steps, total > cap)) break;
+      continue;
     }
     // Candidates are judged on the through-route; the real leg to a stop can differ a little
     // (a detour into a car park, extra turns), so check the actual leg before accepting it.
     // Never "stop" where we already are: a route that passes back by the current parking would
     // otherwise stack zero-length legs there until the guard ran out, leaving one huge last leg.
     const ranked = [...parkingAlong(ctx, steps, times, budget, prefs), ...parkingAlong(ctx, steps, times, cap, prefs)]
-      .filter((c, i, arr) => c.poi.node !== end.node && c.poi.node !== cur.node && arr.findIndex((o) => o.poi.id === c.poi.id) === i);
+      .filter((c, i, arr) => c.poi.node !== goal.node && c.poi.node !== cur.node && arr.findIndex((o) => o.poi.id === c.poi.id) === i);
     const minLegS = Math.min(MIN_LEG_S, budget * 0.2);
     let chosen: { pick: ParkCandidate; leg: Step[]; legTime: number; reached: number } | null = null;
     const tryStop = (pick: ParkCandidate) => {
       // Vias reached before the stop are part of this leg.
       let reached = 0;
-      while (reached < ends.length && ends[reached] <= pick.stepIndex + 1) reached++;
+      while (reached < head.length && ends[reached] <= pick.stepIndex + 1) reached++;
       // Part-way along a section, keep to it until as near the parking as we can.
-      const toCm = vias[reached]?.path ? vias[reached].cm : cm;
-      const leg = routeThrough(ctx, cur.node, vias.slice(0, reached), pick.poi.node, cm, toCm).steps;
+      const toCm = head[reached]?.path ? head[reached].cm : cm;
+      const leg = routeThrough(ctx, cur.node, head.slice(0, reached), pick.poi.node, cm, toCm).steps;
       // Your own points count as progress; the pieces of a section do not.
-      const passed = vias.slice(0, reached).filter((v) => !v.path).length;
+      const passed = head.slice(0, reached).filter((v) => !v.path).length;
       return { pick, leg, legTime: timeline(g, leg, prefs).at(-1) ?? 0, reached, passed };
     };
     for (const pick of ranked.slice(0, MAX_STOP_TRIES)) {
@@ -360,23 +394,22 @@ export function planRoute(ctx: PlanContext, req: PlanRequest, profile: ProfileNa
     }
     if (!chosen) {
       const after = firstParkingAfter(ctx, steps, times, cap, prefs, cur.node);
-      if (!after || after.poi.node === end.node) {
-        warnings.push(`No legal parking along the rest of the route; the last leg runs over your free ${req.capMinutes} min.`);
-        legSteps.push({ steps, from: cur.stop, to: end.stop, overCap: true });
-        break;
+      if (!after || after.poi.node === goal.node) {
+        warnings.push(chosenAt < 0
+          ? `No legal parking along the rest of the route; the last leg runs over your free ${req.capMinutes} min.`
+          : `${lastName} runs over your free ${req.capMinutes} min.`);
+        if (finish(steps, true)) break;
+        continue;
       }
       chosen = tryStop(after);
       warnings.push(`No legal parking within ${req.capMinutes} min after ${cur.stop.name || "the start"}: leg ${legSteps.length + 1} runs about ${Math.ceil((chosen.legTime - cap) / 60)} min over.`);
     }
     const { pick, leg, legTime, reached } = chosen;
     const parkNode = pick.poi.node;
-    const parkStop: Stop = {
-      kind: "park", lon: pick.poi.lon, lat: pick.poi.lat, name: parkingName(pick.poi), parking: pick.poi,
-      amenities: ctx.pois.amenitiesNear(pick.poi.lon, pick.poi.lat),
-    };
-    legSteps.push({ steps: leg, from: cur.stop, to: parkStop, overCap: legTime > cap });
+    const stop = parkStop(ctx, pick.poi);
+    legSteps.push({ steps: leg, from: cur.stop, to: stop, overCap: legTime > cap });
     vias = vias.slice(reached);
-    cur = { node: parkNode, stop: parkStop };
+    cur = { node: parkNode, stop };
   }
 
   const result: RouteResult = { ...assemble(ctx, profile, prefs, legSteps, warnings), vias: req.points.slice(1, -1) };
