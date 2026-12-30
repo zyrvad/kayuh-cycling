@@ -174,6 +174,10 @@ export class MapView {
     m.addSource("alts", { type: "geojson", data: empty() });
     m.addLayer({ id: "alts", type: "line", source: "alts", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#8D9891", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 16, 7], "line-opacity": 0.55 } });
+    // Connector sections in the route: a broad band under it, so the chosen stretch stands out.
+    m.addSource("sections", { type: "geojson", data: empty() });
+    m.addLayer({ id: "sections", type: "line", source: "sections", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#7CCB9E", "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 11, 16, 24] } });
     m.addSource("route", { type: "geojson", data: empty() });
     m.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#FFFFFF", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 6, 16, 13] } });
@@ -358,6 +362,37 @@ export class MapView {
     });
   }
 
+  /** The connector sections in the planned route. */
+  async setSections(lines: LonLat[][]) {
+    await this.loaded;
+    (this.map.getSource("sections") as GeoJSONSource).setData({
+      type: "FeatureCollection", features: lines.map((l) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: l } })),
+    });
+  }
+
+  /** Runs once the map can take layers. */
+  whenLoaded(): Promise<void> {
+    return this.loaded;
+  }
+
+  /** Metres on the ground under one screen pixel, here and now. */
+  metresPerPixel(): number {
+    return (40_075_017 * Math.cos((this.map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** this.map.getZoom());
+  }
+
+  /** Quieten every path, the route and the small map symbols, so that something drawn over them stands out. */
+  async setQuiet(on: boolean) {
+    await this.loaded;
+    const m = this.map;
+    for (const id of ["net-footpath", "net-shared", "net-cycleway", "net-pcn"]) m.setPaintProperty(id, "line-opacity", on ? 0.16 : 0.9);
+    for (const [id, was] of [["alts", 0.55], ["route-casing", 1], ["route", 1], ["sections", 0.75]] as const) {
+      m.setPaintProperty(id, "line-opacity", !on ? was : id === "route" ? 0.35 : id === "sections" ? 0.4 : 0);
+    }
+    const small = ["stops", "stops-label", "k-lights", "parking-cluster", "parking-cluster-count", "poi-parking", "poi-parking-label",
+      "poi-water", "poi-water-label", "poi-toilet", "poi-toilet-label", "poi-hawker", "poi-hawker-label"];
+    for (const id of small) m.setLayoutProperty(id, "visibility", on ? "none" : "visible");
+  }
+
   /** Draw a recorded ride: runs of coordinates, each with its own colour. Null clears it. */
   async setTrack(runs: { coords: LonLat[]; color: string }[] | null) {
     await this.loaded;
@@ -503,7 +538,7 @@ export class MapView {
   async setFlyover(on: boolean) {
     await this.loaded;
     const flyLayers = ["buildings-3d", "fly-ahead", "fly-done-casing", "fly-done", "fly-head"];
-    const hidden = ["alts", "route-casing", "route", "track-casing", "track", "track-ends", "stops", "k-lights"];
+    const hidden = ["alts", "sections", "route-casing", "route", "track-casing", "track", "track-ends", "stops", "k-lights"];
     const vis = (ids: string[], v: "visible" | "none") => { for (const id of ids) this.map.setLayoutProperty(id, "visibility", v); };
     if (on) {
       this.saveCamera();

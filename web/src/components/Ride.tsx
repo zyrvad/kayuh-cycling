@@ -4,6 +4,7 @@ import { api } from "../api.ts";
 import { clearActiveRide, loadActiveRide, saveActiveRide } from "../activeRide.ts";
 import type { MapView } from "../map.ts";
 import { rideTitle } from "../places.ts";
+import { leftToRide, type RideSection } from "../rideSections.ts";
 import { router } from "../routerClient.ts";
 import { angleDiff, bearing, blendAngle, compassState, requestCompass, watchCompass } from "../heading.ts";
 import { buildActiveRide, current, openRide, prefs, refreshPace, results, rideView, screen, selected, settings, showToast } from "../state.ts";
@@ -78,13 +79,14 @@ export function Ride({ map }: { map: MapView | null }) {
   const [now, setNow] = useState(Date.now());
   const [bailout, setBailout] = useState<{ mrt: Poi; dist: number } | null>(null);
   const announced = useRef(new Set<number>());
-  const idxRef = useRef(0);
+  const idxRef = useRef(init.idx ?? 0);
   const offCount = useRef(0);
   const offSince = useRef<number | null>(null);
   const lastReroute = useRef(0);
   const reroutingRef = useRef(false);
   const lastLL = useRef<LonLat | null>(null);
   const targets = useRef<LonLat[]>(init.targets);
+  const sections = useRef<RideSection[]>(init.sections ?? []);
   const recorder = useRef(new TrackRecorder(init.startedAt, init.track));
   // The estimate the ride is measured against (pace learning), from the plan you started with.
   const modelSPerM = useRef(init.route.timeS / Math.max(1, init.route.distanceM));
@@ -104,7 +106,7 @@ export function Ride({ map }: { map: MapView | null }) {
 
   const persist = () => saveActiveRide({
     route: routeRef.current, name: init.name, routeId: init.routeId, capMinutes: capMin, startedAt: init.startedAt,
-    ...legRef.current, targets: targets.current, track: recorder.current.toJSON(),
+    ...legRef.current, targets: targets.current, sections: sections.current, idx: idxRef.current, track: recorder.current.toJSON(),
   });
 
   // Keep the screen on while riding, and save the ride regularly and whenever the app goes to the background.
@@ -154,31 +156,19 @@ export function Ride({ map }: { map: MapView | null }) {
     return compass.current ?? heading.current ?? routeBearing(r, idxRef.current);
   };
 
-  /** The stops not reached yet, then the destination. */
-  const remainingTargets = (): LonLat[] => {
-    const r = routeRef.current;
-    const all = targets.current;
-    const keep = all.slice(0, -1).filter(([lon, lat]) => {
-      let best = 0, bestD = Infinity;
-      for (let i = 0; i < r.coords.length; i++) {
-        const d = haversine(lon, lat, r.coords[i][0], r.coords[i][1]);
-        if (d < bestD) { bestD = d; best = i; }
-      }
-      return best > idxRef.current;
-    });
-    return [...keep, all[all.length - 1]];
-  };
-
   /** Plan again from where you are without stopping the ride: the leg timer, the track and the stats carry on. */
   const reroute = (here: LonLat, to?: LonLat[], why = "Re-routing") => {
     if (reroutingRef.current) return;
     reroutingRef.current = true;
     lastReroute.current = Date.now();
     setRerouting(true);
-    const goal = to ?? remainingTargets();
+    // Heading somewhere else (the MRT) drops the rest of the plan. Otherwise keep the stops and connector sections still to come.
+    const { targets: goal, sections: along } = to ? { targets: to, sections: [] }
+      : leftToRide({ coords: routeRef.current.coords, idx: idxRef.current, here, targets: targets.current, sections: sections.current });
     const usedS = (Date.now() - legRef.current.legStart) / 1000;
     if (!mutedRef.current) speak(why);
-    router.plan({ points: [here, ...goal], prefs: prefs.value, capMinutes: capMin, onBike: { usedS: capMin ? usedS : 0 } })
+    router.plan({ points: [here, ...goal], prefs: prefs.value, capMinutes: capMin, onBike: { usedS: capMin ? usedS : 0 },
+      ...(along.length ? { along: along.map(({ after, line }) => ({ after, line })) } : {}) })
       .then((routes) => {
         const r = routes.find((x) => x.profile === routeRef.current.profile) ?? routes[0];
         if (!r) throw new Error("no route");
@@ -191,6 +181,7 @@ export function Ride({ map }: { map: MapView | null }) {
         results.value = [r];
         selected.value = 0;
         targets.current = goal;
+        sections.current = along;
         idxRef.current = 0;
         offCount.current = 0;
         offSince.current = null;

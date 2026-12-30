@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { RouteResult } from "@kayuh/router";
 import { api, type CrewSummary } from "../api.ts";
-import { sendToWatch } from "../gpxExport.ts";
+import { fromPlanner } from "../share/source.ts";
 import { ensureSaved, toNewRoute } from "../savedRoutes.ts";
 import {
-  cancelPick, cap, changePoint, current, groupCap, justSet, me, mode, openGroupRide, place, planError, planning, points, refreshMe, results, reverseRoute,
-  routeName, savedRouteId, screen, selected, settings, sharedName, showToast, startRide, target, toggleNewStop,
+  added, cancelPick, cap, changePoint, current, groupCap, justSet, me, mode, openGroupRide, place, planError, planning, points, refreshMe, results, reverseRoute,
+  routeName, routeSections, savedRouteId, screen, selected, settings, sharedName, shortfall, showToast, startRide, target, toggleNewStop,
 } from "../state.ts";
 import { canCancel } from "../stops.ts";
 import { duration, km, OPERATOR_NAMES } from "../util.ts";
+import { view as connecting, backOut, closePicker } from "../picker.ts";
 import { Compass, Sheet, TierBar } from "./common.tsx";
-import { Back, Bookmark, ChevronDown, ChevronUp, Close, Pin, Plus, Share, Swap, Timer } from "./Icons.tsx";
+import { ConnectorPanel, ConnectorsButton } from "./Connectors.tsx";
+import { Back, Bookmark, Check, ChevronDown, ChevronUp, Close, Pin, Plus, Share, Swap, Timer } from "./Icons.tsx";
 import type { MapView } from "../map.ts";
 import { planPadding } from "../viewport.ts";
 import { SearchSheet } from "./SearchSheet.tsx";
 import { ShareSheet } from "./ShareSheet.tsx";
-import { StopList, StopsSummary, targetWords } from "./StopList.tsx";
+import { shortWords, StopList, StopsSummary, targetWords } from "./StopList.tsx";
 
 const PROFILE_LABEL = { nicest: "Nicest", balanced: "Balanced", direct: "Direct" } as const;
 const PROFILE_NOTE = {
@@ -62,11 +64,13 @@ export function Plan({ map }: { map: MapView | null }) {
   const op = OPERATOR_NAMES[settings.value.operator];
   const pts = points.value;
   const t = target.value;
-  const words = t && targetWords(t, pts);
+  // The park connector picker takes over the panel, and folds the stop list to give the map room.
+  const picking = !!connecting.value;
+  const words = t && !picking ? targetWords(t, pts) : null;
   const cancellable = canCancel(pts, t);
   // With a stop or more the list gets tall: let it fold to one line. It opens again whenever a row is waiting.
-  const collapsible = !isLoop && pts.length >= 3 && !t;
-  const collapsed = collapsible && !listOpen;
+  const collapsible = !isLoop && pts.length + routeSections.value.length >= 3 && !t;
+  const collapsed = picking || (collapsible && !listOpen);
   const busy = planning.value;
 
   // Changing a place: keep its pin in the part of the map that shows.
@@ -76,8 +80,12 @@ export function Plan({ map }: { map: MapView | null }) {
   }, [moving]);
 
   // The list folding, or the panel coming down for a map tap, changes how much map shows.
-  const waiting = !!t;
+  const waiting = !!t && !picking;
   useEffect(() => { if (r) map?.refitRoute(r, planPadding(waiting)); }, [collapsed, waiting]);
+
+  // Show the connector that was just added, in the list and at the top of the panel.
+  const news = added.value;
+  useEffect(() => { if (news) setListOpen(true); }, [news]);
 
   // Escape backs out of the row being filled in, like the Cancel button.
   useEffect(() => {
@@ -101,6 +109,7 @@ export function Plan({ map }: { map: MapView | null }) {
     setSearching(true);
   };
   const back = () => {
+    if (picking) return backOut();
     // Part way through a new stop or a change, Back undoes that and keeps the route.
     if (cancellable && t?.kind !== "extend") return cancelPick();
     cancelPick();
@@ -127,11 +136,11 @@ export function Plan({ map }: { map: MapView | null }) {
           <div class="plan-head raised-card stacked" data-tour="plan-stops">
             <div class="head-bar">
               {backButton}
-              {collapsed ? <StopsSummary onOpen={() => setListOpen(true)} /> : <strong class="head-title">{cancellable ? words!.title : ""}</strong>}
+              {collapsed ? <StopsSummary onOpen={() => { closePicker(); setListOpen(true); }} /> : <strong class="head-title">{cancellable ? words!.title : ""}</strong>}
               {!cancellable && !collapsed && (
                 <button class="icon-btn soft" aria-label="Reverse route" disabled={!pts.some(Boolean)} onClick={reverseRoute}><Swap /></button>
               )}
-              {collapsible && (
+              {collapsible && !picking && (
                 <button class="icon-btn soft" aria-label={collapsed ? "Show all stops" : "Hide the stop list"} aria-expanded={!collapsed}
                   onClick={() => setListOpen(collapsed)}>
                   {collapsed ? <ChevronDown /> : <ChevronUp />}
@@ -153,13 +162,18 @@ export function Plan({ map }: { map: MapView | null }) {
         <div class="map-line">
           {words && <div class="map-hint" key={words.hint}><Pin size={16} />{words.hint}</div>}
           <Compass onClick={() => map?.rotateTo(0)} />
+          {!isLoop && (!cancellable || t?.kind === "extend") && <ConnectorsButton />}
         </div>
         <span class="sr" role="status">
           {justSet.value ? `Set to ${justSet.value.label}` : words ? `${words.title}. Search, or tap the map.` : ""}
         </span>
       </div>
 
+      {picking ? <ConnectorPanel map={map} /> : (
       <Sheet class={r ? "sheet plan-sheet" : "sheet plan-sheet compact"} peek={r ? 200 : 96} lower={r && t ? LOWERED : undefined}>
+        {news && (
+          <div class="banner ok added" role="status"><Check /><span>{news.text}</span><button class="link-btn" onClick={news.undo}>Undo</button></div>
+        )}
         {sharedName.value && <div class="banner info">Shared route: {sharedName.value}</div>}
         {planning.value && !r && <div class="muted center pad">Finding the nicest paths…</div>}
         {planError.value && <div class="banner warn">{planError.value}</div>}
@@ -196,7 +210,11 @@ export function Plan({ map }: { map: MapView | null }) {
                     : `${r.legs.length} legs, each meant to fit your ${capMin}-min free ${op} ride`}
               </div>
             )}
-            {r.warnings.map((w) => <div key={w} class="banner warn">{w}</div>)}
+            {routeSections.value.map((x, i) => {
+              const short = shortfall(r, i);
+              return short && <div key={x.key} class="banner warn">{shortWords(short, ` of ${x.name}`)}. The rest is not on a path Kayuh can use.</div>;
+            })}
+            {r.warnings.filter((w) => !/chosen section/.test(w)).map((w) => <div key={w} class="banner warn">{w}</div>)}
 
             <ol class="legs" aria-label="Legs">
               <li class="leg start-leg">
@@ -226,9 +244,10 @@ export function Plan({ map }: { map: MapView | null }) {
           </>
         )}
       </Sheet>
+      )}
 
       {/* Off while a changed route is being worked out: until then the panel still shows the previous one. */}
-      {r && (
+      {r && !picking && (
         <div class="action-bar" aria-busy={busy}>
           <button class="btn secondary" aria-pressed={!!savedRouteId.value} disabled={busy || saving} onClick={() => save(r)}>
             <Bookmark fill={savedRouteId.value ? "currentColor" : "none"} /> {savedRouteId.value ? "Saved" : "Save"}
@@ -239,7 +258,7 @@ export function Plan({ map }: { map: MapView | null }) {
       )}
 
       {sharing && r && (
-        <ShareSheet name={routeName()} summary={shareSummary(r)} routeId={() => ensureSaved(r)} onWatch={() => sendToWatch(r, routeName())}
+        <ShareSheet name={routeName()} summary={shareSummary(r)} routeId={() => ensureSaved(r)} load={() => fromPlanner(r)}
           onGroupRide={() => { setSharing(false); setGroupForm(true); }} onClose={() => setSharing(false)} />
       )}
       {groupForm && r && <GroupRideForm route={r} onClose={() => setGroupForm(false)} />}

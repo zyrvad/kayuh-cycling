@@ -10,6 +10,7 @@ import type { CostModel } from "./profile.ts";
 const SAMPLE_M = 60;          // spacing of the points the matched path is pinned to
 const SNAP_M = 8;             // tight, so a sample never pins the route to the path alongside
 const END_SNAP_M = 100;      // the two ends may be a little further out
+const REACH_M = 1500;        // how far away the junctions either side of an end may be
 const CORRIDOR_M = 20;       // edges this close to the line are on it
 const OFF_LINE_COST = 6;     // everything else costs this much more while following
 const SPUR_M = 80;           // out-and-back stubs shorter than this are snapping noise
@@ -157,6 +158,59 @@ function trimSpurs(g: Graph, steps: Step[]): Step[] {
   return out;
 }
 
+/** How far along `line` its closest point to `p` is, how far off it `p` lies, and which way the line runs there. */
+function project(line: LonLat[], p: LonLat): { m: number; d: number; dx: number; dy: number } {
+  const [x, y] = xy(p);
+  let best = { m: 0, d: Infinity, dx: 0, dy: 0 }, at = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = xy(line[i - 1]), [bx, by] = xy(line[i]);
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    if (!len) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (len * len)));
+    const d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    if (d < best.d) best = { m: at + t * len, d, dx: dx / len, dy: dy / len };
+    at += len;
+  }
+  return best;
+}
+
+/**
+ * The edge that one end of a line lies part-way along, in the line's direction. Sections are cut anywhere, and the
+ * junctions either side can be hundreds of metres away: without this the stretch up to the first one would be lost.
+ */
+function edgeUnder(g: Graph, line: LonLat[], atEnd: boolean): { step: Step; before: number; after: number } | null {
+  const p = atEnd ? line[line.length - 1] : line[0];
+  const L = lineLength(line);
+  // The line's heading over the 20 m next to that end.
+  const [a, b] = (atEnd ? cutLine(line, Math.max(0, L - 20), L) : cutLine(line, 0, Math.min(20, L))).reduce<[LonLat, LonLat]>((r, c, i) => (i ? [r[0], c] : [c, c]), [p, p]);
+  const [ax, ay] = xy(a), [bx, by] = xy(b), run = Math.hypot(bx - ax, by - ay) || 1;
+  const { lon0, lat0, cols, rows, cellStart, cellNodes } = g.grid;
+  const CELL = 0.002; // as in graph.ts
+  const cx = Math.floor((p[0] - lon0) / CELL), cy = Math.floor((p[1] - lat0) / CELL), rings = Math.ceil(REACH_M / (CELL * M_PER_DEG));
+  let best: { step: Step; before: number; after: number } | null = null, least = FOLLOWED_M;
+  for (let y = Math.max(0, cy - rings); y <= Math.min(rows - 1, cy + rings); y++) {
+    for (let x = Math.max(0, cx - rings); x <= Math.min(cols - 1, cx + rings); x++) {
+      for (let k = cellStart[x + y * cols]; k < cellStart[x + y * cols + 1]; k++) {
+        const n = cellNodes[k];
+        if (!g.coreNode[n]) continue;
+        const away = haversine(...p, ...nodeLL(g, n));
+        for (let i = g.adjStart[n]; i < g.adjStart[n + 1]; i++) {
+          const edge = g.adjEntry[i] >>> 1, backward = (g.adjEntry[i] & 1) === 1;
+          // An edge shorter than the distance to its own end can't pass by here.
+          if (g.edgeLen[edge] + FOLLOWED_M < away || !g.coreNode[backward ? g.edgeFrom[edge] : g.edgeTo[edge]]) continue;
+          const hit = project(edgeCoords(g, edge, backward), p);
+          const along = (hit.dx * (bx - ax) + hit.dy * (by - ay)) / run;
+          if (hit.d < least && along > 0.7) {
+            least = hit.d;
+            best = { step: { edge, backward }, before: hit.m, after: g.edgeLen[edge] - hit.m };
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
 export interface SectionPath {
   /** Where to join the section. */
   start: number;
@@ -169,16 +223,29 @@ export interface SectionPath {
 /** Match a line to the graph in its own direction. Null if no rideable path lies near it. */
 export function matchSection(g: Graph, searcher: Searcher, line: LonLat[], cm: CostModel): SectionPath | null {
   if (line.length < 2) return null;
+  const stepFrom = (s: Step) => (s.backward ? g.edgeTo[s.edge] : g.edgeFrom[s.edge]);
+  const stepTo = (s: Step) => (s.backward ? g.edgeFrom[s.edge] : g.edgeTo[s.edge]);
   const pts = sample(line, SAMPLE_M);
+  const near = ([lon, lat]: LonLat, maxM: number) => nearestNode(g, lon, lat, { nice: true, core: true, maxM }) ?? nearestNode(g, lon, lat, { core: true, maxM });
+  // An end that isn't at a junction: ride the whole edge it is on, unless hardly any of that edge is in the section.
+  const part = (atEnd: boolean) => {
+    if (near(atEnd ? line[line.length - 1] : line[0], SNAP_M)) return null;
+    const e = edgeUnder(g, line, atEnd);
+    return e && (atEnd ? e.before : e.after) > FOLLOWED_M ? e.step : null;
+  };
+  const first = part(false), last = part(true);
+  if (first && last && first.edge === last.edge && first.backward === last.backward && lineLength(line) <= g.edgeLen[first.edge] + FOLLOWED_M) {
+    return { start: stepFrom(first), chunks: [{ from: stepFrom(first), to: stepTo(first), steps: [first] }], cm: corridorCost(g, line, cm) };
+  }
   const nodes: number[] = [];
-  pts.forEach(([lon, lat], i) => {
-    const maxM = i === 0 || i === pts.length - 1 ? END_SNAP_M : SNAP_M;
-    const hit = nearestNode(g, lon, lat, { nice: true, core: true, maxM }) ?? nearestNode(g, lon, lat, { core: true, maxM });
-    if (hit && hit.node !== nodes[nodes.length - 1]) nodes.push(hit.node);
+  pts.forEach((p, i) => {
+    const node = i === 0 && first ? stepTo(first) : i === pts.length - 1 && last ? stepFrom(last)
+      : near(p, i === 0 || i === pts.length - 1 ? END_SNAP_M : SNAP_M)?.node;
+    if (node !== undefined && node !== nodes[nodes.length - 1]) nodes.push(node);
   });
-  if (nodes.length < 2) return null;
+  if (nodes.length < 2 && !first && !last) return null;
   const corridor = corridorCost(g, line, cm);
-  const steps: Step[] = [];
+  const steps: Step[] = first ? [first] : [];
   let at = nodes[0];
   for (let i = 1; i < nodes.length; i++) {
     const r = searcher.route(at, nodes[i], corridor);
@@ -190,18 +257,17 @@ export function matchSection(g: Graph, searcher: Searcher, line: LonLat[], cm: C
     steps.push(...r.steps);
     at = nodes[i];
   }
+  if (last && at === stepFrom(last)) steps.push(last);
   const path = trimSpurs(g, steps);
   if (!path.length) return null;
 
-  const stepFrom = (s: Step) => (s.backward ? g.edgeTo[s.edge] : g.edgeFrom[s.edge]);
-  const stepTo = (s: Step) => (s.backward ? g.edgeFrom[s.edge] : g.edgeTo[s.edge]);
   const chunks: SectionPath["chunks"] = [];
-  let first = 0, m = 0;
+  let done = 0, m = 0;
   path.forEach((s, i) => {
     m += g.edgeLen[s.edge];
     if (m < SAMPLE_M && i < path.length - 1) return;
-    chunks.push({ from: stepFrom(path[first]), to: stepTo(s), steps: path.slice(first, i + 1) });
-    first = i + 1;
+    chunks.push({ from: stepFrom(path[done]), to: stepTo(s), steps: path.slice(done, i + 1) });
+    done = i + 1;
     m = 0;
   });
   return { start: stepFrom(path[0]), chunks, cm: corridor };

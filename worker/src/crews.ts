@@ -4,7 +4,7 @@ import type { App, Ctx } from "./index.ts";
 import { AVATAR_AT, avatarUrl } from "./avatars.ts";
 import { trimEnds } from "./polyline.ts";
 import { leaveCrewStatements } from "./social.ts";
-import { crewNameBody, crewRouteBody, groupRideBody, joinBody, jsonBody, publicStats, rsvpBody, storedPointNames } from "./validate.ts";
+import { crewNameBody, crewRouteBody, groupRideBody, joinBody, jsonBody, publicStats, rsvpBody, storedPointNames, storedSections } from "./validate.ts";
 
 const body = (c: Ctx) => jsonBody(c.req);
 
@@ -217,7 +217,7 @@ export function registerCrews(app: Hono<App>) {
     const role = await membership(c, crewId);
     if (!role) return notFound(c);
     const { results } = await c.env.DB.prepare(
-      `SELECT r.id, r.name, r.mode, r.profile, r.points, r.point_names, r.prefs, r.distance_m, r.time_s, r.tier_m, r.legs, r.polyline,
+      `SELECT r.id, r.name, r.mode, r.profile, r.points, r.point_names, r.sections, r.prefs, r.distance_m, r.time_s, r.tier_m, r.legs, r.polyline,
               s.note, s.shared_at, s.shared_by, u.display_name, u.email
          FROM crew_routes s JOIN routes r ON r.id = s.route_id JOIN users u ON u.id = s.shared_by
         WHERE s.crew_id = ? ORDER BY s.shared_at DESC LIMIT 100`,
@@ -226,7 +226,8 @@ export function registerCrews(app: Hono<App>) {
       routes: results.map((r) => ({
         id: r.id, name: r.name, mode: r.mode, profile: r.profile,
         points: JSON.parse(r.points as string),
-        pointNames: storedPointNames(r.point_names, JSON.parse(r.points as string).length), prefs: JSON.parse(r.prefs as string),
+        pointNames: storedPointNames(r.point_names, JSON.parse(r.points as string).length),
+        sections: storedSections(r.sections, JSON.parse(r.points as string).length), prefs: JSON.parse(r.prefs as string),
         distanceM: r.distance_m, timeS: r.time_s, tierM: JSON.parse(r.tier_m as string), legs: r.legs, polyline: r.polyline,
         note: r.note ?? null, sharedAt: r.shared_at, sharedBy: r.display_name || String(r.email).split("@")[0],
         mine: r.shared_by === c.var.userId, canRemove: r.shared_by === c.var.userId || role === "owner",
@@ -255,11 +256,11 @@ export function registerCrews(app: Hono<App>) {
     await c.env.DB.batch([
       c.env.DB.prepare(
         `INSERT INTO group_rides (id, crew_id, created_by, title, starts_at, notes, meet_lon, meet_lat, meet_name,
-                                  route_name, points, point_names, prefs, distance_m, time_s, tier_m, legs, polyline)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                  route_name, points, point_names, sections, prefs, distance_m, time_s, tier_m, legs, polyline)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(id, crewId, c.var.userId, b.title, b.startsAt, b.notes, b.meet.lon, b.meet.lat, b.meet.name,
         r.name, JSON.stringify(r.points),
-        r.pointNames && JSON.stringify(r.pointNames), JSON.stringify(r.prefs), r.distanceM, r.timeS, JSON.stringify(r.tierM), r.legs, r.polyline),
+        r.pointNames && JSON.stringify(r.pointNames), r.sections && JSON.stringify(r.sections), JSON.stringify(r.prefs), r.distanceM, r.timeS, JSON.stringify(r.tierM), r.legs, r.polyline),
       // Whoever plans it is going.
       c.env.DB.prepare("INSERT INTO rsvps (ride_id, user_id, status) VALUES (?, ?, 'going')").bind(id, c.var.userId),
     ]);
@@ -302,7 +303,8 @@ export function registerCrews(app: Hono<App>) {
       meet: { name: r.meet_name, lon: r.meet_lon, lat: r.meet_lat },
       route: {
         name: r.route_name, points: JSON.parse(r.points as string),
-        pointNames: storedPointNames(r.point_names, JSON.parse(r.points as string).length), prefs: JSON.parse(r.prefs as string),
+        pointNames: storedPointNames(r.point_names, JSON.parse(r.points as string).length),
+        sections: storedSections(r.sections, JSON.parse(r.points as string).length), prefs: JSON.parse(r.prefs as string),
         distanceM: r.distance_m, timeS: r.time_s, tierM: JSON.parse(r.tier_m as string), legs: r.legs, polyline: r.polyline,
       },
       people: people.map((p) => ({

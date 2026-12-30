@@ -35,6 +35,11 @@ export const Needle = ({ size = 26, ...r }: P) => (
 );
 export const Pin = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>;
 
+/** A winding path between two ends: park connectors. */
+export const Connector = ({ size = 20, ...r }: P) => <svg {...base(size, r)}><path d="M6.5 18.5c6 0 2.5-6.5 5.5-6.5s0-6.5 5.5-6.5" /><circle cx="4.5" cy="18.5" r="2" /><circle cx="19.5" cy="5.5" r="2" /></svg>;
+export const ChevronLeft = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M15 6l-6 6 6 6" /></svg>;
+export const ChevronRight = ({ size = 18, ...r }: P) => <svg {...base(size, r)}><path d="M9 6l6 6-6 6" /></svg>;
+
 export function Turn({ type, size = 52 }: { type: string; size?: number }) {
   const p = base(size, { "stroke-width": 2.4 });
   switch (type) {

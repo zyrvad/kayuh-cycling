@@ -3,7 +3,7 @@ import type { LonLat, RouteResult } from "@kayuh/router";
 import { router, type NearbyParking } from "../routerClient.ts";
 import { api, type GroupRideSummary } from "../api.ts";
 import {
-  cap, conditions, groupCap, locate, loopKm, mapIntent, me, mode, myLocation, openGroupRide, pick, place, points, prefs, refreshConditions, routerInfo,
+  cap, conditions, locate, loopKm, mapIntent, me, myLocation, newPlan, openGroupRide, pick, place, prefs, refreshConditions, routerInfo,
   screen, settings, type Mode,
 } from "../state.ts";
 import { duration, km, OPERATOR_NAMES, sunset, TIER_COLORS, timeOfDay } from "../util.ts";
@@ -43,19 +43,13 @@ export function Discover({ map }: { map: MapView | null }) {
   }, [here[0], here[1], routerInfo.value]);
 
   const start = (m: Mode) => {
-    groupCap.value = null;
-    mode.value = m;
     const startPoint = myLocation.value ? { ll: myLocation.value, label: "My location" } : null;
-    points.value = m === "loop" ? [startPoint] : [startPoint, null];
-    pick.value = null; // the first empty row is active by itself
+    newPlan(m, m === "loop" ? [startPoint] : [startPoint, null]); // the first empty row is active by itself
     screen.value = "plan";
   };
 
   const openSearch = () => {
-    groupCap.value = null;
-    mode.value = "ab";
-    points.value = [myLocation.value ? { ll: myLocation.value, label: "My location" } : null, null];
-    pick.value = { kind: "set", at: 1 };
+    newPlan("ab", [myLocation.value ? { ll: myLocation.value, label: "My location" } : null, null], { kind: "set", at: 1 });
     setSearching(true);
   };
 
@@ -163,10 +157,8 @@ export function Discover({ map }: { map: MapView | null }) {
             {suggestions.length === 0 && <div class="card skeleton">Finding nice loops…</div>}
             {suggestions.map(({ km: k, r }) => (
               <button key={k} class="card" onClick={() => {
-                mode.value = "loop";
                 loopKm.value = k;
-                points.value = [{ ll: here, label: myLocation.value ? "My location" : "East Coast Park" }];
-                pick.value = null;
+                newPlan("loop", [{ ll: here, label: myLocation.value ? "My location" : "East Coast Park" }]);
                 screen.value = "plan";
               }}>
                 <strong>{k} km loop</strong>

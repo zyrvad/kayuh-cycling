@@ -7,6 +7,7 @@ import { More, Share, Trash, Watch } from "./Icons.tsx";
 import { RouteCard } from "./RouteCard.tsx";
 import { sendSavedToWatch } from "../gpxExport.ts";
 import { openSaved } from "../savedRoutes.ts";
+import { fromSaved } from "../share/source.ts";
 import { ShareSheet } from "./ShareSheet.tsx";
 
 function useLoad<T>(load: () => Promise<T>): [T | null, string | null, () => void] {
@@ -72,7 +73,7 @@ export function RoutesTab() {
       )}
       {sharing && (
         <ShareSheet name={sharing.name} routeId={async () => sharing.id} onClose={() => { setSharing(null); reload(); }}
-          summary={summary(sharing)} onWatch={() => sendSavedToWatch(sharing)} />
+          summary={summary(sharing)} load={() => fromSaved(sharing)} />
       )}
     </>
   );

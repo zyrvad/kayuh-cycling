@@ -8,6 +8,7 @@ const PUNGGOL: LonLat = [103.9022, 1.4052];
 const pois: Partial<Poi>[] = [{ k: "mrt", n: "Punggol", lon: PUNGGOL[0], lat: PUNGGOL[1] }];
 let ways: NamedWay[] = [];
 let planned: LonLat[][] = [];
+let along: { after: number; line: LonLat[] }[][] = [];
 let holdPlans = false;
 const held: (() => void)[] = [];
 const route = (points: LonLat[]) => ({
@@ -21,6 +22,7 @@ const route = (points: LonLat[]) => ({
     else if (msg.type === "waysNear") reply(ways);
     else if (msg.type === "plan") {
       planned.push(msg.req.points);
+      along.push(msg.req.along ?? []);
       const go = () => reply([route(msg.req.points)]);
       if (holdPlans) held.push(go); else go();
     } else if (msg.type === "loops") reply([route([msg.req.start, [103.91, 1.41], [103.92, 1.4], msg.req.start])]);
@@ -53,10 +55,12 @@ beforeEach(async () => {
   s.mode.value = "ab";
   s.sharedName.value = null;
   s.points.value = [A, B];
+  s.sections.value = [];
   ways = [];
   holdPlans = false;
   await settle();
   planned = [];
+  along = [];
 });
 
 test("a new stop is active, stays out of the list, and keeps the route", async () => {
@@ -241,4 +245,180 @@ test("a loop saves one name per point and reopens as a loop", async () => {
   assert.equal(again.at(-1)!.label, "Back to start");
   // A list of the wrong length can't be trusted to line up with the points.
   assert.equal(names.namedPoints({ ...saved, name: "x", pointNames: ["Wrong"] })[1]!.label, names.UNNAMED);
+});
+
+// ------------------------------------------------------------------ park connector sections
+
+/** A straight connector between two places. */
+const part = (name: string, from: LonLat, to: LonLat, more = {}) => ({ name, id: name.toLowerCase(), line: [from, to] as LonLat[], ...more });
+const WEST: LonLat = [103.91, 1.4], EAST: LonLat = [103.93, 1.39];
+const rowNames = () => stops.rowsOf(s.points.value, s.target.value, s.sections.value).map((x) => x.section?.name ?? x.point?.label ?? null);
+/** Add a section as the picker does: it opens in the direction that suits the route. */
+const add = (x: ReturnType<typeof part>) => s.addSection({ ...x, line: stops.bestSlot(s.points.value, s.sections.value, x.line, s.mode.value === "freeform").line });
+const turnRound = (key: number) => { const x = s.sections.value.find((o) => o.key === key)!; s.changeSection(key, { ...stops.flip(x), kept: true }); };
+const along0 = () => s.sections.value.map((x) => x.line[0]);
+
+test("a section goes where it adds the least detour, ridden the shorter way round", async () => {
+  s.points.value = [A, C, B]; // 103.90 -> 103.92 -> 103.95
+  add(part("Late", [103.94, 1.383], [103.925, 1.388]));
+  assert.deepEqual(rowNames(), ["Punggol Park", "Coney Island", "Late", "Pasir Ris Park"]);
+  assert.deepEqual(along0(), [[103.925, 1.388]]); // turned round: west to east
+  add(part("Early", [103.905, 1.398], [103.915, 1.392]));
+  assert.deepEqual(rowNames(), ["Punggol Park", "Early", "Coney Island", "Late", "Pasir Ris Park"]);
+  assert.deepEqual(s.sections.value.map((x) => x.after), [0, 1]);
+  await settle();
+  assert.deepEqual(along.at(-1)!.map((x) => x.after), [0, 1]);
+  assert.deepEqual(along.at(-1)![1].line, [[103.925, 1.388], [103.94, 1.383]]);
+});
+
+test("adding can be undone, which brings Saved back too", async () => {
+  s.savedRouteId.value = "x";
+  add(part("Waterway", WEST, EAST));
+  assert.equal(s.savedRouteId.value, null);
+  assert.equal(s.added.value!.text, "Added to your route");
+  s.added.value!.undo();
+  assert.deepEqual(rowNames(), ["Punggol Park", "Pasir Ris Park"]);
+  assert.equal(s.savedRouteId.value, "x");
+  assert.equal(s.added.value, null);
+  // Any later change to the route takes the offer away.
+  add(part("Waterway", WEST, EAST));
+  s.reverseRoute();
+  assert.equal(s.added.value, null);
+});
+
+test("with no start or destination yet, the ride begins and ends on the connector", async () => {
+  s.points.value = [null, null];
+  add(part("Waterway", WEST, EAST, { from: "Jewel Bridge" }));
+  assert.deepEqual(labels(), ["Jewel Bridge", "End of Waterway"]);
+  assert.equal(s.target.value, null);
+  await settle();
+  assert.deepEqual(planned.at(-1), [WEST, EAST]);
+  // The ends follow the section when it is shortened or turned round, and choosing a real start turns it to suit.
+  const key = s.sections.value[0].key;
+  s.changeSection(key, part("Waterway", WEST, [103.92, 1.395]));
+  assert.deepEqual(s.points.value[1]!.ll, [103.92, 1.395]);
+  s.changePoint(0);
+  s.place(B);
+  assert.deepEqual(along0(), [[103.92, 1.395]]);
+  assert.deepEqual(s.points.value[1]!.ll, WEST);
+  // Without the section there is no reason for that destination.
+  s.removeSection(key);
+  assert.deepEqual(labels(), ["Pasir Ris Park", null]);
+});
+
+test("with only a start, the connector becomes the way to a destination", () => {
+  s.points.value = [A, null];
+  add(part("Waterway", EAST, WEST));
+  assert.deepEqual(rowNames(), ["Punggol Park", "Waterway", "End of Waterway"]);
+  assert.deepEqual(along0(), [WEST]);
+  add(part("Halus", [103.94, 1.38], [103.932, 1.388]));
+  assert.deepEqual(rowNames(), ["Punggol Park", "Waterway", "Halus", "End of Halus"]);
+  s.removeSection(s.sections.value[1].key);
+  assert.deepEqual(rowNames(), ["Punggol Park", "Waterway", "End of Waterway"]); // back to the one before
+  s.removeSection(s.sections.value[0].key);
+  assert.equal(s.points.value[1], null); // and the destination can be chosen again
+});
+
+test("freeform carries on past a connector", () => {
+  s.mode.value = "freeform";
+  s.points.value = [A, C];
+  add(part("On", [103.925, 1.388], EAST));
+  assert.deepEqual(rowNames(), ["Punggol Park", "Coney Island", "On", "End of On"]);
+  s.pick.value = { kind: "extend" };
+  s.place(B, true);
+  assert.deepEqual(rowNames().filter(Boolean), ["Punggol Park", "Coney Island", "On", "Pasir Ris Park"]);
+});
+
+test("sections stay between two places however the list is reordered", () => {
+  s.points.value = [A, C, B];
+  s.sections.value = [{ key: stops.newKey(), after: 0, ...part("One", WEST, [103.915, 1.395]) }, { key: stops.newKey(), after: 1, ...part("Two", [103.925, 1.388], EAST) }];
+  const names = ["Punggol Park", "One", "Coney Island", "Two", "Pasir Ris Park"];
+  assert.deepEqual(rowNames(), names);
+  for (let from = 0; from < 5; from++) {
+    for (let to = 0; to < 5; to++) {
+      const now = stops.moveRow(s.points.value, null, from, to, s.sections.value);
+      assert.equal(now.points.length, 3);
+      assert.deepEqual(now.sections.map((x) => x.name).sort(), ["One", "Two"]);
+      now.sections.reduce((least, x) => { assert.ok(x.after >= least && x.after <= 1, `${from} to ${to}`); return x.after; }, 0);
+      const row = stops.rowsOf(now.points, null, now.sections)[now.row];
+      assert.equal(row.section?.name ?? row.point?.label, names[from]); // `row` says where it went
+    }
+  }
+  s.movePoint(3, 1);
+  assert.deepEqual(rowNames(), ["Punggol Park", "Two", "One", "Coney Island", "Pasir Ris Park"]);
+  s.removePoint(0);
+  assert.deepEqual(rowNames(), ["Coney Island", "Two", "One", "Pasir Ris Park"]);
+});
+
+test("one press of an arrow key always moves a row, and stops at the ends", () => {
+  s.sections.value = [{ key: stops.newKey(), after: 0, ...part("One", WEST, EAST) }];
+  assert.equal(stops.stepRow(s.points.value, null, 1, 1, s.sections.value), null); // a section can't leave the route
+  assert.equal(stops.stepRow(s.points.value, null, 2, -1, s.sections.value), 0); // the destination jumps over it
+  s.movePoint(2, 0);
+  assert.deepEqual(rowNames(), ["Pasir Ris Park", "One", "Punggol Park"]);
+  assert.deepEqual(along0(), [EAST]); // and it is ridden the other way
+});
+
+test("a direction the rider chose is left alone, and reversing the route turns everything round", () => {
+  add(part("One", WEST, EAST));
+  const { key } = s.sections.value[0];
+  turnRound(key);
+  assert.deepEqual(along0(), [EAST]);
+  s.toggleNewStop();
+  s.place(C);
+  assert.deepEqual(along0(), [EAST]);
+  s.points.value = [A, C, B];
+  s.sections.value = [{ key: 1, after: 0, ...part("One", WEST, [103.915, 1.395]) }, { key: 2, after: 1, ...part("Two", [103.925, 1.388], EAST) }];
+  s.reverseRoute();
+  assert.deepEqual(rowNames(), ["Pasir Ris Park", "Two", "Coney Island", "One", "Punggol Park"]);
+  assert.deepEqual(along0(), [EAST, [103.915, 1.395]]);
+  s.reverseRoute();
+  assert.deepEqual(along0(), [WEST, [103.925, 1.388]]);
+});
+
+test("a new stop can go before or after a section", () => {
+  add(part("One", WEST, EAST));
+  s.toggleNewStop();
+  assert.deepEqual(rowNames(), ["Punggol Park", "One", null, "Pasir Ris Park"]);
+  s.movePoint(2, 1);
+  assert.deepEqual(rowNames(), ["Punggol Park", null, "One", "Pasir Ris Park"]);
+  s.place(C);
+  assert.deepEqual(rowNames(), ["Punggol Park", "Coney Island", "One", "Pasir Ris Park"]);
+  assert.equal(s.sections.value[0].after, 1);
+});
+
+test("sections are saved with the route and come back when it is opened, and changing one clears Saved", async () => {
+  add(part("Waterway", WEST, EAST));
+  await settle();
+  await r.ensureSaved(s.results.value[0]);
+  assert.deepEqual(sent.sections.map((x: any) => [x.after, x.name, x.id]), [[0, "Waterway", "waterway"]]);
+  assert.equal(s.savedRouteId.value, "saved-1");
+  const line = s.sections.value[0].line;
+  s.newPlan("ab", [null, null]);
+  assert.equal(s.sections.value.length, 0);
+  r.openSaved({ id: "saved-1", ...sent });
+  assert.deepEqual(s.sections.value[0].line, line);
+  assert.equal(s.savedRouteId.value, "saved-1");
+  assert.deepEqual(s.buildActiveRide(s.results.value[0] ?? route([A.ll, B.ll]) as any).sections, [{ after: 0, name: "Waterway", line }]);
+  turnRound(s.sections.value[0].key);
+  assert.equal(s.savedRouteId.value, null);
+  r.openGroupRoute({
+    title: "Spin", strictestCapMinutes: 30, meet: { name: "Punggol Settlement", lon: 103.9, lat: 1.4 },
+    route: { ...sent, name: "x", distanceM: 9000 },
+  });
+  assert.equal(s.sections.value.length, 1);
+});
+
+test("routes without sections send none, and bad ones from outside are put right", async () => {
+  await settle();
+  assert.equal("sections" in r.toNewRoute(s.results.value[0]), false);
+  r.openSaved({ id: "old", mode: "ab", name: "x", points: [A.ll, C.ll, B.ll], sections: null, distanceM: 1000 });
+  assert.deepEqual(s.sections.value, []);
+  const line = r.toRouteSections([{ key: 1, after: 0, ...part("One", WEST, EAST) }])[0].line;
+  const odd = r.fromRouteSections([{ after: 1, name: "a", line }, { after: 0, name: "b", line }, { after: 9, name: "c", line }, { after: 0, name: "d", line: "" }], 3);
+  assert.deepEqual(odd.map((x) => [x.name, x.after]), [["a", 1], ["b", 1], ["c", 1]]);
+  // Suggested loops have none, whatever was in the list before.
+  s.sections.value = odd;
+  s.mode.value = "loop";
+  assert.deepEqual(s.routeSections.value, []);
 });

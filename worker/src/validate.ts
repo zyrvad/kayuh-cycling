@@ -1,4 +1,5 @@
 /** Request body validation. Small and explicit rather than a schema library. */
+import { decodePolyline } from "./polyline.ts";
 
 export class BadRequest extends Error {}
 
@@ -63,6 +64,9 @@ function points(o: Obj, k: string): [number, number][] {
 
 const MAX_POINT_NAME = 80;
 
+/** A name as stored: control characters become spaces, ends trimmed. */
+const cleanName = (s: string) => s.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim();
+
 /** Optional stop names, one per point. Control characters become spaces; an empty name is null. */
 function pointNames(o: Obj, count: number): (string | null)[] | null {
   const v = o.pointNames;
@@ -70,7 +74,7 @@ function pointNames(o: Obj, count: number): (string | null)[] | null {
   if (!Array.isArray(v) || v.length !== count) throw new BadRequest("pointNames: expected one entry per point");
   const names = v.map((n, i) => {
     if (n === null) return null;
-    const t = typeof n === "string" ? n.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim() : null;
+    const t = typeof n === "string" ? cleanName(n) : null;
     if (t === null || t.length > MAX_POINT_NAME) {
       throw new BadRequest(`pointNames[${i}]: expected null or a string of at most ${MAX_POINT_NAME} chars`);
     }
@@ -85,6 +89,63 @@ export function storedPointNames(raw: unknown, count: number): (string | null)[]
   try {
     const v: unknown = JSON.parse(raw);
     return Array.isArray(v) && v.length === count && v.every((n) => n === null || typeof n === "string") ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+const MAX_SECTIONS = 10;
+const MAX_SECTION_LINE = 4000;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** A stretch of a named park connector in a route (docs/ROUTE_PLAN.md). Geometry only, never edge IDs. */
+export interface RouteSection {
+  after: number;
+  name: string;
+  id?: string;
+  line: string;
+}
+
+function sectionLine(v: unknown, k: string): string {
+  // Only the characters an encoded polyline can hold.
+  if (typeof v === "string" && v.length <= MAX_SECTION_LINE && /^[?-~]+$/.test(v)) {
+    try {
+      const coords = decodePolyline(v);
+      if (coords.length >= 2 && coords.every(([lon, lat]) => inSingapore(lon, lat))) return v;
+    } catch { /* cut short: rejected below */ }
+  }
+  throw new BadRequest(`${k}: expected an encoded polyline in Singapore of at most ${MAX_SECTION_LINE} chars`);
+}
+
+/** Optional park connector sections of a route with `count` points. Only known fields are kept; none is null. */
+function sections(v: unknown, count: number): RouteSection[] | null {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length > MAX_SECTIONS) throw new BadRequest(`sections: expected up to ${MAX_SECTIONS} sections`);
+  let last = 0;
+  const out = v.map((item, i): RouteSection => {
+    const k = `sections[${i}]`;
+    const s = obj(item);
+    const after = s.after;
+    if (typeof after !== "number" || !Number.isInteger(after) || after < last || after > count - 2) {
+      throw new BadRequest(`${k}.after: expected a whole number from ${last} to ${count - 2}`);
+    }
+    last = after;
+    const name = typeof s.name === "string" ? cleanName(s.name) : "";
+    if (!name || name.length > MAX_POINT_NAME) throw new BadRequest(`${k}.name: expected a string of at most ${MAX_POINT_NAME} chars`);
+    const id = s.id ?? null;
+    if (id !== null && (typeof id !== "string" || id.length > MAX_POINT_NAME || !SLUG.test(id))) {
+      throw new BadRequest(`${k}.id: expected a connector id`);
+    }
+    return { after, name, ...(id === null ? {} : { id }), line: sectionLine(s.line, `${k}.line`) };
+  });
+  return out.length ? out : null;
+}
+
+/** Stored sections as sent to the app: null if there are none, or the value doesn't meet the contract. */
+export function storedSections(raw: unknown, count: number): RouteSection[] | null {
+  if (typeof raw !== "string") return null;
+  try {
+    return sections(JSON.parse(raw), count);
   } catch {
     return null;
   }
@@ -116,12 +177,16 @@ function prefs(o: Obj): Obj {
 export function routeBody(v: unknown) {
   const o = obj(v);
   const pts = points(o, "points");
+  const mode = oneOf(o, "mode", MODES);
+  const along = sections(o.sections, pts.length);
+  if (along && mode === "loop") throw new BadRequest("sections: a loop route has none");
   return {
     name: str(o, "name", 80),
-    mode: oneOf(o, "mode", MODES),
+    mode,
     profile: oneOf(o, "profile", PROFILES),
     points: pts,
     pointNames: pointNames(o, pts.length),
+    sections: along,
     prefs: prefs(o),
     distanceM: num(o, "distanceM", 0, 500_000),
     timeS: num(o, "timeS", 0, 100_000),

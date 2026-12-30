@@ -23,10 +23,14 @@ import { planPadding, watchKeyboard } from "./viewport.ts";
 import { router, routerReady } from "./routerClient.ts";
 import { UNNAMED } from "./pointNames.ts";
 import { openSaved } from "./savedRoutes.ts";
+import { tapMap, view } from "./picker.ts";
 import {
-  current, dragPoint, mapBearing, mode, rideDetail, myLocation, openCrew, openGroupRide, place, points, refreshMe, refreshPace, results, rideView, routerInfo, screen, selected,
+  current, dragPoint, mapBearing, mode, rideDetail, myLocation, openCrew, openGroupRide, place, points, refreshMe, refreshPace, results, rideView, routerInfo, routeSections, screen, selected,
   sharedName, showToast, target, toast,
 } from "./state.ts";
+
+/** Half a fingertip: how close to a park connector a tap has to be. */
+const FINGER_PX = 22;
 
 function hasActiveRide() {
   try { return localStorage.getItem("kayuh.activeRide") !== null; } catch { return false; }
@@ -57,6 +61,10 @@ export function App() {
       router.pois().then((p) => m.setPois(p));
     }).catch(() => showToast("Couldn't load Singapore's paths. Check your connection, then reload."));
     m.onTap = (ll) => {
+      if (view.value && screen.value === "plan") {
+        tapMap(ll, FINGER_PX * m.metresPerPixel());
+        return true;
+      }
       if (!target.value || screen.value !== "plan") return false;
       place({ ll, label: UNNAMED }, true);
       return true;
@@ -75,6 +83,7 @@ export function App() {
         const t = target.value;
         m.setPoints(show ? pts.map((p, i) => p && { active: t?.kind === "set" && t.at === i, ll: p.ll, kind: i === 0 ? "start" : i === pts.length - 1 && mode.value !== "loop" ? "end" : "via", label: p.label }) : []);
       }),
+      effect(() => { m.setSections(screen.value === "plan" ? routeSections.value.map((x) => x.line) : []); }),
       effect(() => { m.setMe(myLocation.value); }),
       effect(() => {
         // Declutter: with a route on screen, only show parking you could actually use along it.
@@ -122,7 +131,7 @@ export function App() {
 
   const s = screen.value;
   return (
-    <div class={`app screen-${s}${s === "rides" && rideDetail.value ? " ride-detail" : ""}${s === "plan" && target.value ? " picking" : ""}`}>
+    <div class={`app screen-${s}${s === "rides" && rideDetail.value ? " ride-detail" : ""}${s === "plan" && view.value ? " connecting" : s === "plan" && target.value ? " picking" : ""}`}>
       <div ref={mapEl} class="map" />
       {s === "discover" && <Discover map={map} />}
       {s === "plan" && <Plan map={map} />}

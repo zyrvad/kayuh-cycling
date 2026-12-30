@@ -13,6 +13,12 @@ OSM gives it the connector's own name, or it is a park connector tier path runni
 for MIN_PARALLEL_M with nothing rideable closer and no other connector's line nearer. Never across water.
 A connector still under LOW_MATCH has its pieces joined along paths of its own name, up to
 NAMED_JOIN_M, even where the line bulges away (the line there still counts as unmatched).
+A further path that rides over ground an earlier one covers, for SHARED_M or more, is cut there,
+so no stretch is listed (or counted in lengthM) twice.
+
+Marks are places along a path that make good ends for a section: stations (pois.json), named
+bridges, crossings with named streets, meetings with other connectors, parks and hawker centres
+(OSM, pois.json). Names are taken from the data as they are.
 
 Format (version 1)
   {"version": 1, "built": "YYYY-MM-DD", "precision": 5,
@@ -21,14 +27,17 @@ Format (version 1)
       "id": "punggol-waterway",       slug of the name: stable across rebuilds
       "name": "Punggol Waterway",
       "loops": ["north-eastern-riverine"],
-      "lengthM": 4200,                sum of the paths (two banks both count)
+      "lengthM": 4200,                sum of the paths (two banks both count): not a riding distance
       "matched": 0.93,                share of the NParks line with a path (offset ones included)
       "bbox": [west, south, east, north],
-      "paths": [{"m": 2500, "line": "..."}]   longest first, each rideable end to end
+      "paths": [{"m": 2500, "line": "...",       longest first, each rideable end to end
+                 "marks": [{"m": 0, "name": "Jewel Bridge"}]}]
    }]}
   "line" is a Google encoded polyline at precision 5 (latitude, longitude). The geometry is that
   of the rideable paths, never the government line. Unmatched stretches are left out.
   Direction is not meaningful: the router takes a line in either order.
+  A path's "m" is the length of its line; a mark's "m" is measured along it from the first point.
+  Marks are in order, at least MARK_GAP_M apart, and may be empty.
 """
 import heapq
 import json
@@ -63,6 +72,11 @@ NAMED_JOIN_M = 1500  # longest join along the connector's own named path, where 
 LOW_MATCH = 0.8      # ... tried only for connectors matched less than this
 MIN_EXTRA_M = 200    # a further path must add at least this much
 MIN_PATH_M = 50
+SHARED_M = 100       # a further path is cut where it repeats earlier ground for this long
+MARK_GAP_M = 200     # least distance between two marks
+MINOR_GAP_M = 400    # ... and around a park, hawker centre or expressway
+END_M = 150          # a place this close to an end of a path names that end
+POIS = ROOT / "web" / "public" / "data" / "pois.json"
 SIMPLIFY_M = 3
 TIER_WEIGHT = [1.0, 1.1, 1.2, 1.5]
 MARKER = "## Named park connectors"
@@ -280,7 +294,7 @@ def extract_paths(net, edges):
             steps.pop(0)
         while steps and gain[steps[-1][2]] == 0:
             steps.pop()
-        paths.append(steps)
+        paths += [steps] if not paths else new_stretches(net, steps, gain)
         area = shapely.union_all(shapely.buffer(net.lines[[e for _, _, e in steps]], SAME_M, quad_segs=4))
         shapely.prepare(area)
         used = {e for _, _, e in steps}
@@ -290,6 +304,24 @@ def extract_paths(net, edges):
             gain[e] = 0.0 if e in used else float(net.length[e]) * float(1 - shapely.intersects(area, net.samples(e)).mean())
             if gain[e] < 0.5 * net.length[e]:
                 gain[e] = 0.0
+
+
+def new_stretches(net, steps, gain):
+    """A further path without the long runs that earlier paths already cover."""
+    pieces, piece, run = [], [], []
+    for step in steps:
+        if gain[step[2]] == 0:
+            run.append(step)
+            continue
+        if piece and sum(net.length[e] for _, _, e in run) >= SHARED_M:
+            pieces.append(piece)
+            piece = []
+        elif piece:
+            piece += run
+        piece.append(step)
+        run = []
+    pieces.append(piece)
+    return [p for p in pieces if sum(gain[e] for _, _, e in p) >= SHARED_M]
 
 
 def path_coords(net, steps):
@@ -306,22 +338,146 @@ def gov_samples(lines):
         for line in lines])
 
 
-def load_water():
-    """Centrelines of rivers and canals in Singapore, projected."""
-    lines = []
-    fp = osmium.FileProcessor(str(PBF)).with_locations().with_filter(
-        osmium.filter.TagFilter(("waterway", "river"), ("waterway", "canal")))
-    for way in fp:
-        if not way.is_way():
+def projected(pts):
+    x, y = to_svy21.transform([p[0] for p in pts], [p[1] for p in pts])
+    return list(zip(x, y))
+
+
+def in_singapore(lon, lat):
+    return 103.6 < lon < 104.1 and 1.15 < lat < 1.48
+
+
+ROAD_PRIORITY = {"motorway": 3, "trunk": 2, "primary": 2, "secondary": 2, "tertiary": 2}
+
+
+def load_osm():
+    """(centrelines of rivers and canals, places for marks as (kind, name, priority, shape)), projected."""
+    water, places = [], []
+    fp = osmium.FileProcessor(str(PBF)).with_areas().with_filter(
+        osmium.filter.KeyFilter("waterway", "highway", "man_made", "leisure"))
+    for o in fp:
+        t = o.tags
+        if o.is_area():
+            name = t.get("name", "")
+            if t.get("leisure") not in ("park", "nature_reserve") or not good_park(name):
+                continue
+            polys = []
+            for ring in o.outer_rings():
+                pts = [(n.lon, n.lat) for n in ring]
+                if len(pts) >= 4 and in_singapore(*pts[0]):
+                    polys.append(shapely.Polygon(projected(pts)))
+            if polys:
+                places.append(("park", name, 3, shapely.make_valid(shapely.multipolygons(polys))))
+            continue
+        if not o.is_way():
             continue
         try:
-            pts = [(n.lon, n.lat) for n in way.nodes]
+            pts = [(n.lon, n.lat) for n in o.nodes]
         except osmium.InvalidLocationError:
             continue
-        if len(pts) >= 2 and 103.6 < pts[0][0] < 104.1 and 1.15 < pts[0][1] < 1.48:
-            x, y = to_svy21.transform([p[0] for p in pts], [p[1] for p in pts])
-            lines.append(shapely.LineString(list(zip(x, y))))
-    return lines
+        if len(pts) < 2 or not in_singapore(*pts[0]):
+            continue
+        if t.get("waterway") in ("river", "canal"):
+            water.append(shapely.LineString(projected(pts)))
+        bridge_name = t.get("bridge:name") or t.get("name", "")
+        on_bridge = t.get("man_made") == "bridge" or t.get("bridge") not in (None, "no")
+        if on_bridge and re.search(r"\bbridge\b", bridge_name, re.I) and not re.search(r"inside|linkbridge", bridge_name, re.I):
+            places.append(("bridge", bridge_name, 1, shapely.LineString(projected(pts))))
+        road = ROAD_PRIORITY.get(t.get("highway"))
+        if road and t.get("name"):
+            places.append(("road", t["name"], road, shapely.LineString(projected(pts))))
+    for poi in json.loads(POIS.read_text())["pois"]:
+        if poi["k"] not in ("mrt", "hawker") or not poi["n"]:
+            continue
+        name = poi["n"].strip()
+        if poi["k"] == "mrt":
+            name += " station"
+        elif (m := re.search(r"Blk.*\((.+)\)$", name)):
+            name = m[1]
+        x, y = to_svy21.transform(poi["lon"], poi["lat"])
+        places.append((poi["k"], name, 1 if poi["k"] == "mrt" else 3, shapely.Point(x, y)))
+    return water, places
+
+
+def good_park(name):
+    return bool(name) and not re.search(r"playground|fitness|open space|park connector|\bblk\b|\bblock\b|interim", name, re.I)
+
+
+def positions(line, kind, shape):
+    """Metres along `line` where a place is met."""
+    if kind in ("mrt", "hawker"):
+        return [line.project(shape)] if line.distance(shape) <= (150 if kind == "mrt" else 100) else []
+    if kind == "road":
+        hit = line.intersection(shape)
+        return [line.project(shapely.Point(c)) for c in shapely.get_coordinates(hit)]
+    area = shape if kind == "park" else shape.buffer(12)
+    out = []
+    for part in shapely.get_parts(shapely.line_merge(line.intersection(area))):
+        if part.length == 0:
+            continue
+        a, b = sorted(line.project(shapely.Point(part.coords[i])) for i in (0, -1))
+        if kind == "park":
+            if part.length >= 50:  # where the path enters or leaves it
+                out += [a if a > END_M else b]
+        elif kind == "connector":
+            out.append(a if a > 0 else b)  # where the two meet
+        else:
+            out.append((a + b) / 2)
+    return out
+
+
+def base_name(name):
+    return name_key(re.sub(r"\(.*?\)", "", name))
+
+
+def marks(line, own, places, tree):
+    """The marks of one path: the ends first, then the best places spaced along it."""
+    length, found = line.length, []
+    for i in tree.query(line, predicate="dwithin", distance=150):
+        kind, name, priority, shape = places[i]
+        if base_name(name) == base_name(own) or "interim" in name.lower():
+            continue
+        found += [(priority, line.distance(shape), round(float(m)), name, kind) for m in positions(line, kind, shape)]
+    found.sort()
+    chosen = []
+
+    def fits(m, name, priority):
+        for om, oname, op in chosen:
+            gap = MINOR_GAP_M if 3 in (priority, op) else MARK_GAP_M
+            if abs(m - om) < gap or (name == oname and abs(m - om) < 1000):
+                return False
+        return True
+
+    for end in (0, round(length)):
+        near = [f for f in found if abs(f[2] - end) <= END_M]
+        for priority, _, m, name, _ in sorted(near, key=lambda f: (f[0], abs(f[2] - end))):
+            if fits(m, name, min(priority, 2)):
+                chosen.append((m, name, min(priority, 2)))
+                break
+    for priority, _, m, name, _ in found:
+        if fits(m, name, priority):
+            chosen.append((m, name, priority))
+    out = []
+    for m, name, _ in sorted(chosen):
+        if not out or out[-1]["name"] != name:
+            out.append({"m": m, "name": name})
+    return out
+
+
+def add_marks(connectors, places):
+    lines = {(c["id"], i): shapely.LineString(projected(decode(p["line"])))
+             for c in connectors for i, p in enumerate(c["paths"])}
+    meets = [("connector", c["name"], 2, lines[c["id"], i])
+             for c in connectors if "Interim" not in c["name"] for i in range(len(c["paths"]))]
+    places = places + meets
+    tree = shapely.STRtree([p[3] for p in places])
+    for c in connectors:
+        for i, p in enumerate(c["paths"]):
+            line = lines[c["id"], i]
+            p["m"] = round(line.length)
+            p["marks"] = marks(line, c["name"], places, tree)
+        c["paths"].sort(key=lambda p: -p["m"])
+        c["lengthM"] = sum(p["m"] for p in c["paths"])
 
 
 def headings(line, points):
@@ -482,7 +638,8 @@ def main():
     print(f"'Urban Central Loop' is {gap:.0f} m from the Central Urban Loop: merged")
 
     net = Network()
-    matcher = Matcher(net, {n: g["lines"] for n, g in groups.items()}, load_water())
+    water, places = load_osm()
+    matcher = Matcher(net, {n: g["lines"] for n, g in groups.items()}, water)
     print(f"network: {len(net.ll)} edges ({time.time() - t0:.0f} s)")
     connectors, hits = [], {}
     for name in sorted(groups):
@@ -512,6 +669,8 @@ def main():
             "bbox": [round(f(c[i] for c in every), 5) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1))],
             "paths": [{"m": m, "line": encode(cs)} for m, cs in out],
         })
+    add_marks(connectors, places)
+    print(f"marks: {sum(len(p['marks']) for c in connectors for p in c['paths'])}")
     ids = [c["id"] for c in connectors]
     assert len(ids) == len(set(ids)), "duplicate connector ids"
 
@@ -548,7 +707,11 @@ def main():
         MARKER, "",
         f"`web/public/data/connectors.json`, built by `pipeline/connectors.py` on {data['built']}: "
         f"{len(connectors)} named connectors following rideable paths (format at the top of the script).",
-        "Path km includes both banks and branches, so it can exceed the NParks line.", "",
+        "Path km includes both banks and branches, so it can exceed the NParks line. It is not a riding distance:",
+        "use one path's own `m`. A later path is cut where it repeats an earlier one for 100 m or more.", "",
+        "Each path has `marks: [{m, name}]`, good places to start or end a section (`m` metres along its line), at",
+        "least 200 m apart: stations and hawker centres (`pois.json`), named bridges, named streets, other",
+        "connectors and parks (OpenStreetMap). A path may have none.", "",
         "| Loop | NParks line matched | Path km | NParks km |", "|---|---|---|---|",
         *[f"| {l} | {p:.0f}% | {k:.1f} | {g:.1f} |" for l, p, k, g in rows], "",
     ])

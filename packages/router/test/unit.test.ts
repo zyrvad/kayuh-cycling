@@ -215,6 +215,21 @@ test("a gap in a section is bridged; a section mostly off the network is reporte
   assert.ok(off.warnings.some((w) => w.includes("left out")));
 });
 
+test("a section that starts and ends between junctions is ridden in full, in the direction asked", () => {
+  // One straight path with junctions 1.1 km apart: 0 - 1 - 2 - 3, going east.
+  const nodes: LonLat[] = [[103.8, 1.3], [103.81, 1.3], [103.82, 1.3], [103.83, 1.3]];
+  const ctx = createContext(makeGraph(nodes, [[0, 1, PCN], [1, 2, PCN], [2, 3, PCN]]), new PoiIndex([]));
+  const ride = (line: LonLat[], from: number, to: number) => planRoute(ctx, { points: [nodes[from], nodes[to]], along: [{ after: 0, line }], ...free }, "nicest");
+  for (const line of [[[103.804, 1.3], [103.826, 1.3]], [[103.812, 1.3], [103.817, 1.3]]] as LonLat[][]) {
+    const east = ride(line, 0, 3);
+    assert.ok(east.sections![0].followedM > 0.99 * east.sections![0].lengthM);
+    assert.ok(Math.abs(east.distanceM - 3336) < 10, `${east.distanceM}`); // straight through, nothing ridden twice
+    const west = ride(line.slice().reverse(), 3, 0);
+    assert.ok(west.sections![0].followedM > 0.99 * west.sections![0].lengthM);
+    assert.ok(Math.abs(west.distanceM - 3336) < 10, `${west.distanceM}`);
+  }
+});
+
 test("a section longer than a rental leg is split at parking without losing any of it", () => {
   // The straight 10 km chain, ridden as one section.
   const { nodes, g } = chain();

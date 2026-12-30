@@ -42,10 +42,16 @@ let rigFailedAt = 0;
 const RIG_BACKOFF_MS = 60_000;
 let rig: { map: import("maplibre-gl").Map; el: HTMLElement } | null = null;
 
-async function getRig(w: number, h: number) {
-  if (rig) return rig;
+/** MapLibre, loaded on first use and pointed at its worker. */
+export async function loadMapLibre() {
   const [maplibregl, worker] = await Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl-worker.mjs?url")]);
   maplibregl.setWorkerUrl(worker.default);
+  return maplibregl;
+}
+
+async function getRig(w: number, h: number) {
+  if (rig) return rig;
+  const maplibregl = await loadMapLibre();
   const el = document.createElement("div");
   el.setAttribute("aria-hidden", "true");
   el.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}px;height:${h}px;pointer-events:none;visibility:hidden`;

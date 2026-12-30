@@ -12,7 +12,7 @@ import {
   deleteRideStatements, person, PERSON_COLUMNS, registerSocial, shareStatements, SOCIAL_COUNTS, viewer, VISIBLE_RIDES,
 } from "./social.ts";
 import {
-  BadRequest, effortBody, feedbackBody, inSingapore, jsonBody, meBody, publicStats, rideBody, routeBody, storedPointNames,
+  BadRequest, effortBody, feedbackBody, inSingapore, jsonBody, meBody, publicStats, rideBody, routeBody, storedPointNames, storedSections,
   visibilityBody,
 } from "./validate.ts";
 
@@ -73,7 +73,7 @@ app.get("/api/conditions", async (c) => {
 
 app.get("/api/share/:token", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT name, mode, profile, points, point_names, prefs, distance_m, time_s, tier_m, legs, polyline, created_at
+    `SELECT name, mode, profile, points, point_names, sections, prefs, distance_m, time_s, tier_m, legs, polyline, created_at
        FROM routes WHERE share_token = ?`,
   ).bind(c.req.param("token")).first<Record<string, string | number>>();
   if (!row) return c.json({ error: "This shared route no longer exists" }, 404);
@@ -219,7 +219,8 @@ function routeOut(r: Record<string, string | number>) {
   const points = JSON.parse(r.points as string);
   return {
     id: r.id, name: r.name, mode: r.mode, profile: r.profile,
-    points, pointNames: storedPointNames(r.point_names, points.length), prefs: JSON.parse(r.prefs as string),
+    points, pointNames: storedPointNames(r.point_names, points.length),
+    sections: storedSections(r.sections, points.length), prefs: JSON.parse(r.prefs as string),
     distanceM: r.distance_m, timeS: r.time_s, tierM: JSON.parse(r.tier_m as string), legs: r.legs,
     polyline: r.polyline, shareToken: r.share_token ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
   };
@@ -236,10 +237,10 @@ app.post("/api/routes", async (c) => {
   const b = routeBody(await body(c));
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
-    `INSERT INTO routes (id, user_id, name, mode, profile, points, point_names, prefs, distance_m, time_s, tier_m, legs, polyline)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO routes (id, user_id, name, mode, profile, points, point_names, sections, prefs, distance_m, time_s, tier_m, legs, polyline)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, c.var.userId, b.name, b.mode, b.profile, JSON.stringify(b.points),
-    b.pointNames && JSON.stringify(b.pointNames), JSON.stringify(b.prefs),
+    b.pointNames && JSON.stringify(b.pointNames), b.sections && JSON.stringify(b.sections), JSON.stringify(b.prefs),
     b.distanceM, b.timeS, JSON.stringify(b.tierM), b.legs, b.polyline).run();
   return c.json({ id }, 201);
 });

@@ -1,6 +1,6 @@
 import shapely
 
-from connectors import Matcher, Network, decode, encode, to_svy21
+from connectors import Matcher, Network, decode, encode, extract_paths, marks, to_svy21
 
 LAT = 1.39
 METRE = 1 / 111_000  # degrees
@@ -68,3 +68,27 @@ def test_bulging_line_is_joined_by_the_path_of_the_same_name():
             "type": "LineString", "coordinates": [[103.922, LAT], [103.928, LAT]]}}]
         paths, _, matched = run(ends + straight, gov)
         assert len(paths) == pieces and matched < 0.7
+
+
+def test_a_further_path_does_not_ride_the_same_ground_twice():
+    # A long path, and a parallel loop that leaves it, runs along its middle and leaves again.
+    a, b, lat = 103.920, 103.925, LAT + 200 * METRE
+
+    def piece(*pts):
+        return {"properties": {"t": 0, "n": ""}, "geometry": {"type": "LineString", "coordinates": [list(p) for p in pts]}}
+
+    west, east = (103.922, LAT), (103.923, LAT)
+    features = [piece((a, LAT), west), piece(west, east), piece(east, (b, LAT)),
+                piece((103.921, lat), west), piece(east, (103.924, lat))]
+    paths = extract_paths(Network(features), range(5))
+    used = [e for p in paths for _, _, e in p]
+    assert len(paths) == 3 and len(used) == len(set(used))
+
+
+def test_marks_name_the_ends_and_stay_apart():
+    path_ = shapely.LineString([(0, 0), (1000, 0)])
+    places = [("mrt", "A station", 1, shapely.Point(10, 20)), ("road", "B Road", 2, shapely.LineString([(100, -9), (100, 9)])),
+              ("road", "C Road", 2, shapely.LineString([(500, -9), (500, 9)])), ("bridge", "D Bridge", 1, shapely.LineString([(990, 0), (1000, 0)])),
+              ("park", "Test", 3, shapely.box(600, -50, 800, 50))]
+    got = marks(path_, "Test", places, shapely.STRtree([p[3] for p in places]))
+    assert got == [{"m": 10, "name": "A station"}, {"m": 500, "name": "C Road"}, {"m": 989, "name": "D Bridge"}]

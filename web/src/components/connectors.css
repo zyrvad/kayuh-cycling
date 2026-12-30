@@ -1,0 +1,107 @@
+/* Park connector picker (Connectors.tsx, connectorMap.ts). styles.css loads later, so shared classes are named twice where they are changed. */
+.map-line { flex-wrap: wrap; }
+.map-line .conn-toggle { pointer-events: auto; margin-left: auto; }
+.map-line .compass + .conn-toggle { margin-left: 0; }
+.btn.conn-toggle { background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(21, 32, 26, 0.14); }
+.btn.conn-toggle svg { color: var(--accent); }
+.btn.conn-toggle.on { background: var(--accent); color: #FFFFFF; }
+.btn.conn-toggle.on svg { color: inherit; }
+
+.sheet.conn-panel { bottom: 0; padding: 18px 16px calc(16px + var(--safe-bottom)); gap: 14px; max-height: 62%; overflow-y: auto; animation: conn-up 220ms var(--ease); }
+@keyframes conn-up { from { transform: translateY(24px); opacity: 0; } }
+.screen-plan.connecting .maplibregl-ctrl-bottom-right, .screen-plan.connecting .maplibregl-ctrl-bottom-left { bottom: var(--panel-up, 180px); }
+
+.conn-head { display: flex; align-items: flex-start; gap: 8px; }
+.conn-head > div { flex: 1; min-width: 0; }
+.conn-head h2, .conn-loops-head h2 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25; outline: none; overflow-wrap: anywhere; }
+.conn-head p, .conn-loops-note { margin: 3px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.conn-head .icon-btn { margin: -8px -4px 0 0; }
+.conn-head .conn-close { color: var(--muted); margin-right: -10px; }
+
+.conn-length { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.conn-length > span:first-child { white-space: nowrap; }
+.conn-paths { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line-2); border-radius: 12px; }
+.conn-paths > span { min-width: 0; text-align: center; font-size: 13px; line-height: 1.25; padding: 4px 0; }
+.conn-paths small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; color: var(--muted); }
+.conn-paths .icon-btn, .conn-step .icon-btn { background: none; color: var(--accent-deep); }
+/* Same height as the bar and its labels, so the panel doesn't jump when they arrive. */
+.conn-mix { min-height: 31px; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.conn-mix.short { color: var(--warn); font-weight: 600; }
+
+.conn-buttons { display: flex; gap: 8px; }
+.conn-buttons .btn { flex: 1; white-space: nowrap; }
+.conn-buttons .btn.narrow { flex: 0 0 76px; }
+
+.conn-steps { display: flex; flex-direction: column; gap: 8px; }
+.conn-step { display: flex; align-items: center; gap: 8px; }
+.conn-step-label { width: 76px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.conn-step-label::before { content: ""; width: 12px; height: 12px; border-radius: 6px; box-sizing: border-box; border: 3px solid var(--ink); }
+.conn-step-label.off::before { background: var(--ink); }
+.conn-step > div { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 46px; border: 1px solid var(--line-2); border-radius: 12px; }
+.conn-step strong { flex: 1; min-width: 0; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.conn-step .icon-btn:disabled { opacity: 0.3; }
+
+.conn-choices, .conn-loops { list-style: none; margin: 0; padding: 0; }
+.conn-choices li + li, .conn-loops li { border-top: 1px solid var(--line); }
+.conn-choices button { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 6px 0; text-align: left; font-size: 15px; }
+.conn-choices strong { flex: 1; min-width: 0; font-weight: 600; line-height: 1.25; }
+.conn-choices button > span:not(.conn-number) { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.conn-choices svg { color: var(--muted); flex-shrink: 0; }
+
+.conn-loops-head { display: flex; align-items: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0; }
+.conn-loops-note { padding: 6px 16px 10px; margin: 0; }
+.conn-loops { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px calc(16px + var(--safe-bottom)); }
+.conn-loops button { width: 100%; min-height: 84px; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 10px 0; text-align: left; }
+.conn-loops svg { flex-shrink: 0; }
+.conn-loop-name { flex: 1; min-width: 0; }
+.conn-loops strong { display: block; font-size: 16px; line-height: 1.2; }
+.conn-loops small { display: block; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.conn-loops b { font-weight: 700; color: var(--accent-deep); }
+.conn-loops button > svg:last-child { color: var(--muted); }
+
+/* On the map. MapLibre positions the outer element, so anything animated or shifted is inside it. It also sets its own
+   font. Colours are the park connector green, whatever the operator's accent. */
+.conn-tag, .conn-number, .conn-end { font-family: "Figtree", system-ui, sans-serif; }
+.conn-tag { width: 0; height: 58px; display: flex; justify-content: center; }
+.conn-tag.below { align-items: flex-end; }
+.conn-tag::before { content: ""; position: absolute; left: -1px; bottom: 0; width: 2px; height: 22px; background: var(--ink); }
+.conn-tag::after { content: ""; position: absolute; left: -4px; bottom: -4px; width: 8px; height: 8px; border-radius: 4px; background: var(--ink); box-shadow: 0 0 0 2px #FFFFFF; }
+.conn-tag.below::before { bottom: auto; top: 0; }
+.conn-tag.below::after { bottom: auto; top: -4px; }
+.conn-tag button { position: relative; z-index: 1; flex-shrink: 0; height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font-family: inherit; }
+.conn-tag span { display: block; box-sizing: border-box; height: 30px; max-width: 176px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line-2); background: #FFFFFF; color: #0F4D30; font-family: inherit; font-size: 13px; font-weight: 700; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 5px rgba(21, 32, 26, 0.18); animation: row-in 180ms var(--ease); }
+.conn-tag.picked span { background: #0F5E39; border-color: #0F5E39; color: #FFFFFF; }
+
+.conn-number { width: 28px; height: 28px; border-radius: 14px; background: #0F5E39; color: #FFFFFF; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.map .conn-number { box-shadow: 0 0 0 3px #FFFFFF, 0 2px 8px rgba(21, 32, 26, 0.3); cursor: pointer; }
+.map .conn-number::after { content: ""; position: absolute; inset: -8px; }
+.conn-touch { width: 44px; height: 44px; border-radius: 22px; background: rgba(21, 32, 26, 0.14); border: 1px solid rgba(21, 32, 26, 0.35); pointer-events: none; }
+
+.conn-end { width: 52px; height: 52px; border-radius: 26px; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.conn-end.held { cursor: grabbing; }
+.conn-knob { box-sizing: border-box; width: 32px; height: 32px; border-radius: 16px; background: #FFFFFF; border: 5px solid var(--ink); box-shadow: 0 0 0 3px #FFFFFF, 0 2px 8px rgba(21, 32, 26, 0.35); transition: transform 160ms var(--ease); }
+.conn-end-off .conn-knob::after { content: ""; display: block; width: 12px; height: 12px; margin: 5px; border-radius: 6px; background: var(--ink); }
+.conn-end.held .conn-knob { transform: scale(1.18); }
+.conn-end-label { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); background: var(--ink); color: #FFFFFF; border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.conn-end-label.below { bottom: auto; top: 52px; }
+
+/* Connector sections in the stop list. */
+.point-row.section .row-mark { color: #17804F; }
+.point-row.section .point-label { display: flex; flex-direction: column; justify-content: center; padding-block: 0; }
+.section-name, .section-m { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
+.section-m { font-size: 12px; font-weight: 600; color: var(--muted); }
+.section-m.short { color: var(--warn); }
+.banner.added { padding: 0 4px 0 12px; }
+.banner.added span { flex: 1; }
+
+@media (max-width: 350px) {
+  .conn-buttons .btn { padding: 0 10px; }
+}
+@media (max-height: 640px) {
+  .sheet.conn-panel { gap: 10px; padding-top: 14px; padding-bottom: calc(12px + var(--safe-bottom)); }
+  .conn-buttons .btn { height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet.conn-panel, .conn-tag span { animation: none; }
+  .conn-knob { transition: none; }
+}

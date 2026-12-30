@@ -62,6 +62,38 @@ Owner's choices (29 Dec 2026), from `docs/design/route-plan/`:
 - On a mid-ride reroute, pass the router only the part of a section not yet ridden.
 - Later: a public web page per route. It needs part of Cloudflare Access opened, so it gets its own review.
 
+### Phase 2 contract
+
+```ts
+/** A stretch of a named park connector in a route. Geometry only, never edge IDs. */
+interface RouteSection {
+  after: number;  // comes after this point: 0 to points.length - 2, never decreasing along the list
+  name: string;   // "Punggol Waterway", up to 80 characters
+  id?: string;    // connector id from connectors.json, only a hint: it may not exist after a rebuild
+  line: string;   // encoded polyline (precision 5), in riding direction, up to 4,000 characters
+}
+```
+
+- Saved as `sections?: RouteSection[] | null` on routes and group rides, 10 at most. Returned wherever `points` are.
+  Missing or null on older routes. Loop-mode routes have none.
+- The planner passes them to the router as `along`. The API type lives in `web/src/api.ts`.
+- `connectors.json`: use a path's own `m`, never the connector's `lengthM`, for anything the rider sees as a distance to
+  ride. Each path gets `marks: {m, name}[]`, places along it that make good section ends.
+
+### Phase 2 file ownership
+
+| Part | Files |
+|---|---|
+| Sharing (designer) | `ShareSheet.tsx`, `Tabs.tsx`, `gpxExport.ts`, `mapSnapshot.ts`, `RouteCard.tsx`, new `web/src/share/`; in `Plan.tsx` only the `<ShareSheet>` element and `shareSummary` |
+| Connector picker (designer) | the rest of `web/src`, including `state.ts`, `stops.ts`, `savedRoutes.ts`, `api.ts`, `map.ts` |
+| Storage and data (worker) | `worker/`, `pipeline/`, `connectors.json`, `docs/DATA.md` |
+
+### Hide exact start
+
+On by default when the start is "My location" or has no name of its own. It removes the first ~200 m (and the last, when
+the route ends back there) from the picture, the map links and the route file, moves the start marker there, and keeps
+"My location" out of titles, captions and file names. Crew sharing and Kayuh links are unchanged: they need the real start.
+
 ## Map link facts (checked 29 Dec 2026)
 
 - Google: `https://www.google.com/maps/dir/?api=1&origin=&destination=&waypoints=a%7Cb&travelmode=bicycling`. No key.

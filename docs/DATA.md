@@ -48,13 +48,18 @@ The HelloRide/Anywheel apps' data isn't published, and copying it out of the app
 ## Named park connectors
 
 `web/public/data/connectors.json`, built by `pipeline/connectors.py` on 2026-12-29: 137 named connectors following rideable paths (format at the top of the script).
-Path km includes both banks and branches, so it can exceed the NParks line.
+Path km includes both banks and branches, so it can exceed the NParks line. It is not a riding distance:
+use one path's own `m`. A later path is cut where it repeats an earlier one for 100 m or more.
+
+Each path has `marks: [{m, name}]`, good places to start or end a section (`m` metres along its line), at
+least 200 m apart: stations and hawker centres (`pois.json`), named bridges, named streets, other
+connectors and parks (OpenStreetMap). A path may have none.
 
 | Loop | NParks line matched | Path km | NParks km |
 |---|---|---|---|
-| Central Urban Loop | 95% | 47.8 | 47.3 |
-| Eastern Coastal Loop | 92% | 85.3 | 91.8 |
-| North Eastern Riverine Loop | 96% | 47.5 | 44.8 |
-| Northern Explorer Loop | 97% | 57.5 | 57.1 |
-| Southern Ridges Loop | 93% | 41.3 | 40.6 |
-| Western Adventure Loop | 98% | 63.4 | 53.9 |
+| Central Urban Loop | 95% | 44.3 | 47.3 |
+| Eastern Coastal Loop | 92% | 82.8 | 91.8 |
+| North Eastern Riverine Loop | 96% | 44.8 | 44.8 |
+| Northern Explorer Loop | 97% | 57.4 | 57.1 |
+| Southern Ridges Loop | 93% | 39.9 | 40.6 |
+| Western Adventure Loop | 98% | 63.2 | 53.9 |

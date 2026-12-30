@@ -6,6 +6,7 @@
  * it constantly. Typing history belongs to the page, so a reload is the only way to clear it.
  */
 import type { LonLat, RouteResult } from "@kayuh/router";
+import type { RideSection } from "./rideSections.ts";
 import type { TrackJson } from "./track.ts";
 
 const KEY = "kayuh.activeRide";
@@ -25,6 +26,10 @@ export interface ActiveRide {
   legsDone: number;
   /** Where the ride still has to go: unvisited stops, then the destination. */
   targets: LonLat[];
+  /** Park connector sections not finished yet, placed among the targets. Missing on rides started before there were any. */
+  sections?: RideSection[];
+  /** How far along route.coords the ride has got. */
+  idx?: number;
   track: TrackJson | null;
   savedAt: number;
 }

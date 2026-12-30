@@ -57,7 +57,12 @@
 .list-card.watch-row { width: 100%; min-height: 60px; border: 1px solid var(--line-2); text-align: left; color: var(--ink); }
 .share-row.watch-row .list-main { gap: 2px; }
 
-@media (max-height: 640px) { .app .plan-sheet:not(.compact) { top: 50%; } }
+/* Short phones: room for the Connectors button between the list and the panel. */
+@media (max-height: 640px) {
+  .app .plan-sheet:not(.compact) { top: 54%; }
+  .screen-plan:not(.picking):not(.connecting) .maplibregl-ctrl-bottom-right, .screen-plan:not(.picking):not(.connecting) .maplibregl-ctrl-bottom-left { bottom: 46%; }
+  .app:not(.picking) .plan-top .stacked .point-rows { max-height: 138px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .point-row.active, .point-row.active::after, .point-row.confirmed .row-mark, .map-hint { animation: none; }

@@ -2,10 +2,12 @@ import { batch, computed, effect, signal } from "@preact/signals";
 import type { LonLat, Prefs, RouteResult } from "@kayuh/router";
 import { api, type Conditions, type Me } from "./api.ts";
 import { router } from "./routerClient.ts";
-import { THEMES } from "./util.ts";
+import { encodePolyline, THEMES } from "./util.ts";
 import { needsUndoReset, saveActiveRide, type ActiveRide } from "./activeRide.ts";
 import { requestCompass } from "./heading.ts";
-import { activeTarget, fill, moveRow, removeAt, type PlanPoint, type PlanPoints, type Target } from "./stops.ts";
+import {
+  activeTarget, fill, insertSection, moveRow, newKey, removeAt, removeSectionAt, reverseList, settle, type PlanPoint, type PlanPoints, type PlanSection, type Target,
+} from "./stops.ts";
 import { UNNAMED } from "./pointNames.ts";
 import { pinName } from "./places.ts";
 
@@ -161,6 +163,8 @@ export type { PlanPoint } from "./stops.ts";
 export const mode = signal<Mode>("ab");
 /** Start, stops..., end. For a loop only the first is used. Only the start and end can be empty: see `pick`. */
 export const points = signal<PlanPoints>([null, null]);
+/** Park connector sections to ride along, between the points. See `routeSections` for the ones that count. */
+export const sections = signal<PlanSection[]>([]);
 export const loopKm = signal(12);
 export const results = signal<RouteResult[]>([]);
 export const selected = signal(0);
@@ -169,8 +173,15 @@ export const planError = signal<string | null>(null);
 export const current = computed<RouteResult | null>(() => results.value[selected.value] ?? null);
 /** The row the rider chose to fill in or change, if any. A new stop is only here until it has a place. */
 export const pick = signal<Target | null>(null);
+/** The sections of the route on screen. Suggested loops have none. */
+export const routeSections = computed<PlanSection[]>(() => {
+  const last = points.value.length - 2;
+  return mode.value === "loop" || last < 0 ? [] : sections.value.map((x) => (x.after > last ? { ...x, after: last } : x));
+});
 /** What the next map tap or search result sets: `pick`, or else the first empty start or destination. */
 export const target = computed(() => activeTarget(points.value, pick.value));
+/** The connector section just added or changed, until the route changes again. `undo` puts the list back. */
+export const added = signal<{ key: number; text: string; undo: () => void } | null>(null);
 /** The place that was just set, for the short confirmation on its row. */
 export const justSet = signal<{ at: number; label: string } | null>(null);
 /** Name of a shared route when the app was opened from a share link. */
@@ -187,13 +198,17 @@ export const routerInfo = signal<{ nodes: number; built: string } | null>(null);
 
 /** Everything that decides the route. Names are left out: a better name mustn't plan the route again. */
 export const planKey = computed(() =>
-  `${mode.value}|${mode.value === "loop" ? loopKm.value : ""}|${JSON.stringify(points.value.map((p) => p?.ll ?? null))}`);
+  `${mode.value}|${mode.value === "loop" ? loopKm.value : ""}|${JSON.stringify(points.value.map((p) => p?.ll ?? null))}|${
+    routeSections.value.map((x) => `${x.after}:${encodePolyline(x.line)}`).join("|")}`);
 
 // A route stops being "saved" as soon as anything in it changes, however it changed.
 let savedKey: string | null = null;
 effect(() => {
   const key = planKey.value;
-  if (savedKey !== null && savedKey !== key) savedRouteId.value = null;
+  if (savedKey !== null && savedKey !== key) {
+    savedRouteId.value = null;
+    added.value = null;
+  }
   savedKey = key;
 });
 
@@ -210,9 +225,9 @@ export function place(p: PlanPoint, fromMap = false) {
   const t = target.value;
   if (!t) return;
   const hadEmpty = points.value.some((x) => !x);
-  const next = fill(points.value, t, p);
+  const next = fill(points.value, t, p, sections.value);
   batch(() => {
-    points.value = next.points;
+    setList(next);
     const done = next.points.every(Boolean);
     pick.value = mode.value === "freeform" && done && (fromMap || hadEmpty || t.kind === "extend") ? { kind: "extend" } : null;
     confirmSet(next.at);
@@ -224,7 +239,7 @@ export function place(p: PlanPoint, fromMap = false) {
 export function dragPoint(i: number, ll: LonLat) {
   const next = points.value.slice();
   next[i] = { ll, label: UNNAMED };
-  points.value = next;
+  batch(() => setList({ points: next, sections: sections.value }));
   confirmSet(i);
   nameUnnamed();
 }
@@ -258,25 +273,92 @@ export function cancelPick() {
   pick.value = null;
 }
 
-function apply(next: { points: PlanPoints; pick: Target | null }) {
+/** Change the list, with sections turned to suit their new neighbours. */
+function setList(next: { points: PlanPoints; sections: PlanSection[] }, turn = true) {
+  const was = { points: points.value, sections: sections.value };
+  const now = settle(turn ? was : next, next.points, next.sections);
+  if (now.points.length !== was.points.length || now.points.some((p, i) => p !== was.points[i])) points.value = now.points;
+  if (now.sections.length !== was.sections.length || now.sections.some((x, i) => x !== was.sections[i])) sections.value = now.sections;
+}
+
+function apply(next: { points: PlanPoints; pick: Target | null; sections: PlanSection[] }, turn = true) {
   batch(() => {
     justSet.value = null;
-    if (next.points.some((p, i) => p !== points.value[i]) || next.points.length !== points.value.length) points.value = next.points;
+    setList(next, turn);
     pick.value = next.pick;
   });
 }
 
-export function removePoint(i: number) {
-  apply(removeAt(points.value, pick.value, i));
+/** Start a new plan with these places and nothing else in it. */
+export function newPlan(m: Mode, pts: PlanPoints, p: Target | null = null) {
+  batch(() => {
+    mode.value = m;
+    points.value = pts;
+    sections.value = [];
+    pick.value = p;
+    groupCap.value = null;
+  });
 }
 
-/** Move a row (start, stop, end, or the new stop) to another slot; the others keep their order. */
-export function movePoint(from: number, to: number) {
-  apply(moveRow(points.value, pick.value, from, to));
+export function removePoint(i: number) {
+  apply(removeAt(points.value, pick.value, i, sections.value));
+}
+
+/** Move a row (start, stop, section, end, or the new stop) to another slot; the others keep their order. Returns where it ended up. */
+export function movePoint(from: number, to: number): number {
+  const next = moveRow(points.value, pick.value, from, to, sections.value);
+  apply(next);
+  return next.row;
 }
 
 export function reverseRoute() {
-  apply({ points: points.value.slice().reverse(), pick: null });
+  apply({ ...reverseList(points.value, sections.value), pick: null }, false);
+}
+
+// ------------------------------------------------------------------ park connector sections
+
+/** The most a route can carry (the server refuses more). */
+export const MAX_SECTIONS = 10;
+
+/** Make a change to the sections that can be taken back. */
+function undoable(key: number, text: string, change: () => void) {
+  const was = { points: points.value, sections: sections.value, saved: savedRouteId.value };
+  change();
+  added.value = {
+    key, text,
+    undo: () => {
+      batch(() => { points.value = was.points; sections.value = was.sections; });
+      savedRouteId.value = was.saved;
+      added.value = null;
+      nameUnnamed();
+    },
+  };
+}
+
+export type NewSection = Omit<PlanSection, "key" | "after">;
+
+/** Put a section where it adds the least detour, ridden in the direction of its line. */
+export function addSection(x: NewSection) {
+  if (sections.value.length >= MAX_SECTIONS) return showToast(`A route can have up to ${MAX_SECTIONS} connector sections`);
+  const key = newKey();
+  undoable(key, "Added to your route", () => apply({ ...insertSection(points.value, sections.value, { ...x, key }, mode.value === "freeform"), pick: null }, false));
+}
+
+/** Change which part of a connector is ridden, or its direction, keeping its place in the list. */
+export function changeSection(key: number, x: NewSection) {
+  undoable(key, "Section changed", () => apply({ points: points.value, pick: null, sections: sections.value.map((o) => (o.key === key ? { ...o, ...x } : o)) }, false));
+}
+
+export function removeSection(key: number) {
+  apply(removeSectionAt(points.value, pick.value, key, sections.value));
+}
+
+/** Less of a section than this can be ridden: worth saying so. */
+export const FOLLOWED_ENOUGH = 0.8;
+/** How much of a section the route on screen rides, when that is well short of all of it. Metres, or null. */
+export function shortfall(r: RouteResult | null, i: number): { followedM: number; lengthM: number } | null {
+  const x = r?.sections?.[i];
+  return x && r!.sections!.length === routeSections.value.length && x.followedM < FOLLOWED_ENOUGH * x.lengthM ? x : null;
 }
 
 export function routeName(): string {
@@ -291,6 +373,7 @@ effect(() => {
   void planKey.value; // plan again when the places change, not when they are only renamed
   const m = mode.peek();
   const pts = points.peek();
+  const along = routeSections.peek().map(({ after, line }) => ({ after, line }));
   const km = loopKm.peek();
   const pr = prefs.value;
   const capMin = cap.value;
@@ -306,7 +389,7 @@ effect(() => {
   planError.value = null;
   const job = m === "loop"
     ? router.loops({ start: pts[0]!.ll, targetKm: km, prefs: pr, capMinutes: capMin })
-    : router.plan({ points: pts.map((p) => p!.ll), prefs: pr, capMinutes: capMin });
+    : router.plan({ points: pts.map((p) => p!.ll), prefs: pr, capMinutes: capMin, ...(along.length ? { along } : {}) });
   job.then((routes) => {
     if (seq !== planSeq) return;
     results.value = routes;
@@ -355,7 +438,8 @@ export function buildActiveRide(r: RouteResult): Omit<ActiveRide, "savedAt"> {
   const now = Date.now();
   return {
     route: r, name: routeName().slice(0, 80), routeId: savedRouteId.value, capMinutes: cap.value,
-    startedAt: now, legIndex: 0, legStart: now, legsDone: 0, targets: [...r.vias, end ?? r.coords[r.coords.length - 1]], track: null,
+    startedAt: now, legIndex: 0, legStart: now, legsDone: 0, targets: [...r.vias, end ?? r.coords[r.coords.length - 1]],
+    sections: routeSections.value.map(({ after, name, line }) => ({ after, name, line })), idx: 0, track: null,
   };
 }
 
